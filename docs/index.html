@@ -1047,12 +1047,12 @@ button,.chip,.q,.count,.badge,.nav .lb,.btn,.gt,.mt{text-box:trim-both cap alpha
 /* 歌詞編輯器 */
 .lrbar{display:flex;align-items:center;gap:6px;margin:2px 4px 10px;flex-wrap:wrap}
 .lrbar .tm{font-size:12px;color:var(--on-surface-variant);font-variant-numeric:tabular-nums;margin-left:auto}
-.lb{height:32px;padding:0 13px;border-radius:16px;border:1px solid var(--outline-variant);display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:13px;font-weight:500;line-height:1;transition:transform .35s var(--spring),background .2s}
-.lb .i{font-size:17px;margin-left:-2px}
-.lb:hover{background:color-mix(in oklab,var(--on-surface) 6%,transparent)}
-.lb:active{transform:scale(.94);transition-duration:.1s}
-.lb.pri{background:var(--on-surface);color:var(--surface);border-color:transparent}
-.lb.pri:hover{background:color-mix(in oklab,var(--on-surface) 88%,var(--surface))}
+.lrb{height:32px;padding:0 13px;border-radius:16px;border:1px solid var(--outline-variant);display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:13px;font-weight:500;line-height:1;transition:transform .35s var(--spring),background .2s}
+.lrb .i{font-size:17px;margin-left:-2px}
+.lrb:hover{background:color-mix(in oklab,var(--on-surface) 6%,transparent)}
+.lrb:active{transform:scale(.94);transition-duration:.1s}
+.lrb.pri{background:var(--on-surface);color:var(--surface);border-color:transparent}
+.lrb.pri:hover{background:color-mix(in oklab,var(--on-surface) 88%,var(--surface))}
 .lrced{display:block;width:calc(100% - 8px);margin:0 4px;min-height:52vh;resize:vertical;border:1px solid var(--outline-variant);border-radius:12px;background:transparent;color:inherit;
  font:13px/1.75 ui-monospace,SFMono-Regular,Consolas,monospace;padding:10px 12px;white-space:pre;overflow:auto;outline:none;tab-size:2}
 .lrced:focus{border-color:var(--outline)}
@@ -3501,10 +3501,10 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
     const t = Player.track(); if (!t) return snack('先播放一首歌');
     const raw = lyr?.raw ?? '';
     const head = raw.trim() ? raw : [`[ti:${t.title || ''}]`, `[ar:${t.artist || ''}]`, ''].join('\n');
-    const b = openSheet('編輯歌詞', `<div class="lrbar"><button class="lb" id="leStamp" title="把目前播放時間寫到游標所在行"><span class="i">schedule</span>標記時間</button><button class="lb" id="lePlay" title="播放／暫停"><span class="i">${Player.st.playing ? 'pause' : 'play_arrow'}</span></button><button class="lb" id="leBack" title="倒退 3 秒"><span class="i">replay</span>3 秒</button><span class="tm" id="leTm"></span></div>
+    const b = openSheet('編輯歌詞', `<div class="lrbar"><button class="lrb" id="leStamp" title="把目前播放時間寫到游標所在行"><span class="i">schedule</span>標記時間</button><button class="lrb" id="lePlay" title="播放／暫停"><span class="i">${Player.st.playing ? 'pause' : 'play_arrow'}</span></button><button class="lrb" id="leBack" title="倒退 3 秒"><span class="i">replay</span>3 秒</button><span class="tm" id="leTm"></span></div>
 <textarea class="lrced" id="leTx" spellcheck="false" wrap="off"></textarea>
 <div class="lrhint">LRC 格式：每行開頭寫 [分:秒.百分秒]。邊聽邊按「標記時間」（或 Alt+Enter），會把目前時間寫到游標那一行，並跳到下一行。同一時間戳的兩行會當成翻譯。</div>
-<div class="lrfoot">${lyr?.own ? '<button class="lb" id="leReset">還原原本歌詞</button>' : ''}<button class="lb" id="leDl"><span class="i">download</span>.lrc</button><button class="lb pri" id="leSave">儲存</button></div>`);
+<div class="lrfoot">${lyr?.own ? '<button class="lrb" id="leReset">還原原本歌詞</button>' : ''}<button class="lrb" id="leDl"><span class="i">download</span>.lrc</button><button class="lrb pri" id="leSave">儲存</button></div>`);
     const tx = b.querySelector('#leTx'); tx.value = head;
     const sig = { signal: sheetAC.signal };
     const upd = () => { $('#leTm').textContent = fmt(Player.time()) + ' / ' + fmt(Player.duration() || 0); const pi = b.querySelector('#lePlay .i'); if (pi) pi.textContent = Player.st.playing ? 'pause' : 'play_arrow'; };
