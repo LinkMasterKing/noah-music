@@ -1060,6 +1060,8 @@ button,.chip,.q,.count,.badge,.nav .lb,.btn,.gt,.mt{text-box:trim-both cap alpha
 .lrfoot{display:flex;gap:6px;justify-content:flex-end;margin:10px 4px 4px}
 /* 播放頁全開時，後面的介面不繪製 */
 body.nowup #rail,body.nowup #main,body.nowup #bar,body.nowup #tabs{visibility:hidden}
+/* v30 側欄不用 backdrop-filter：底下畫布每格都在動，即時模糊整塊會卡；改成半透明實色 */
+[data-bg=flute] #now .side,[data-bg=streak] #now .side,[data-bg=flow] #now .side,[data-bg=dust] #now .side{-webkit-backdrop-filter:none;backdrop-filter:none;background:color-mix(in oklab,var(--surface) 78%,transparent);contain:layout paint}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
