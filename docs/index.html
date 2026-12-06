@@ -2325,6 +2325,20 @@ const Lyrics = (() => {
 /* ================= 介面 ================= */
 const UI = (() => {
   const main = $('#main'), view = $('#view');
+  { // 橫向列：滑鼠滾輪直向轉橫向，平滑帶慣性；捲到頭尾就把滾輪還給頁面
+    const H = '.hscroll,.qgrid,.chips,.hchips,.smarts,.achips';
+    const run = el => { const d = el._tx - el.scrollLeft; if (Math.abs(d) < 1.5) { el.scrollTo({ left: el._tx, behavior: 'instant' }); el._raf = 0; el._tx = null; return; } el.scrollTo({ left: el.scrollLeft + Math.sign(d) * Math.max(1, Math.abs(d) * 0.2), behavior: 'instant' }); el._raf = requestAnimationFrame(() => run(el)); };
+    addEventListener('wheel', e => {
+      if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return; // 觸控板本來就能橫滑
+      const el = e.target.closest?.(H); if (!el) return;
+      const max = el.scrollWidth - el.clientWidth; if (max < 2) return;
+      const cur = el._tx ?? el.scrollLeft, dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? el.clientWidth : 1);
+      if ((dy < 0 && cur <= 0) || (dy > 0 && cur >= max - 1)) return;
+      e.preventDefault();
+      el._tx = Math.max(0, Math.min(max, cur + dy * 1.4));
+      if (!el._raf) el._raf = requestAnimationFrame(() => run(el));
+    }, { passive: false });
+  }
   { // 頁首（搜尋列）高度給歌手頁的光暈往上延伸；捲動後搜尋列才補回底色
     const top = $('#top'), setH = () => document.documentElement.style.setProperty('--toph', top.offsetHeight + 'px');
     setH(); addEventListener('resize', setH); new ResizeObserver(setH).observe(top);
