@@ -991,20 +991,24 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
       for (let b = 0; b < bands; b++) { const x0 = bx[b], bw = bx[b + 1] - x0, sw = Math.min(w, w / bands * rf[b]), sx = Math.max(0, Math.min(w - sw, (x0 + bw / 2) / W * w - sw / 2)); g.drawImage(bf, sx, 0, sw, h, x0, 0, bw + .5, H); }
       g.drawImage(shade, 0, 0, W, 1, 0, 0, W, H);
     }
+    /* 底色另外讀，不重建畫布；畫布只有換款式或視窗尺寸變了才重建（換歌不會），條紋的隨機量用固定種子，重建也長一樣 */
+    const readBase = () => { base = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#111';
+      try { const o1 = new OffscreenCanvas(1, 1), x1 = o1.getContext('2d'); x1.fillStyle = base; x1.fillRect(0, 0, 1, 1); baseRGB = [...x1.getImageData(0, 0, 1, 1).data].slice(0, 3); } catch {} };
+    const prng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    let sizeKey = '';
     const size = () => {
-      mode = Player.set.bg; const r = innerWidth / Math.max(1, innerHeight), w = r > 1 ? 96 : Math.round(96 * r) || 48, h = r > 1 ? Math.round(96 / r) || 48 : 96;
-      base = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#111';
-      try { const o1 = new OffscreenCanvas(1, 1), x1 = o1.getContext('2d'); x1.fillStyle = base; x1.fillRect(0, 0, 1, 1); baseRGB = [...x1.getImageData(0, 0, 1, 1).data].slice(0, 3); } catch {}
+      const key = [Player.set.bg, innerWidth, innerHeight, devicePixelRatio].join(); readBase(); if (key === sizeKey) return; sizeKey = key;
+      mode = Player.set.bg; const r = innerWidth / Math.max(1, innerHeight), w = r > 1 ? 96 : Math.round(96 * r) || 48, h = r > 1 ? Math.round(96 / r) || 48 : 96; const rnd = prng(20261206);
       if (mode === 'dust') { const s = Math.min(2, devicePixelRatio || 1) * Math.min(1, 1920 / Math.max(innerWidth, innerHeight)); cv.width = Math.round(innerWidth * s); cv.height = Math.round(innerHeight * s); bf = new OffscreenCanvas(w, h); bg2 = bf.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; return; }
       if (mode !== 'flute') { cv.width = w; cv.height = h; return; }
       bands = Math.max(16, Math.min(120, Math.round(innerWidth / 18))); const pw = Math.max(10, Math.round(Math.min(1920, innerWidth * Math.min(2, devicePixelRatio || 1)) / bands)); g.imageSmoothingQuality = 'high';
       cv.width = bands * pw; cv.height = h * 2; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; bf = new OffscreenCanvas(w, h); bg2 = bf.getContext('2d');
       shade = new OffscreenCanvas(cv.width, 1); const sc = shade.getContext('2d');
-      { const ws = Array.from({ length: bands }, () => 1), tot = ws.reduce((s, v) => s + v, 0); bx = [0]; let acc = 0; for (const v of ws) { acc += v; bx.push(Math.round(acc / tot * cv.width)); } rf = ws.map(() => 3.5 + Math.random() * 6.5); }
-      for (let b = 0; b < bands; b++) { const X0 = bx[b], X1 = bx[b + 1], k = .6 + Math.random() * .7; const gr = sc.createLinearGradient(X0, 0, X1, 0); gr.addColorStop(0, `rgba(255,255,255,${(.2 * k).toFixed(3)})`); gr.addColorStop(.12, `rgba(255,255,255,${(.1 * k).toFixed(3)})`); gr.addColorStop(.5, 'rgba(255,255,255,0)'); gr.addColorStop(.55, 'rgba(0,0,0,0)'); gr.addColorStop(1, `rgba(0,0,0,${(.3 * k).toFixed(3)})`); sc.fillStyle = gr; sc.fillRect(X0, 0, X1 - X0, 1); }
+      { const ws = Array.from({ length: bands }, () => 1), tot = ws.reduce((s, v) => s + v, 0); bx = [0]; let acc = 0; for (const v of ws) { acc += v; bx.push(Math.round(acc / tot * cv.width)); } rf = ws.map(() => 3.5 + rnd() * 6.5); }
+      for (let b = 0; b < bands; b++) { const X0 = bx[b], X1 = bx[b + 1], k = .6 + rnd() * .7; const gr = sc.createLinearGradient(X0, 0, X1, 0); gr.addColorStop(0, `rgba(255,255,255,${(.2 * k).toFixed(3)})`); gr.addColorStop(.12, `rgba(255,255,255,${(.1 * k).toFixed(3)})`); gr.addColorStop(.5, 'rgba(255,255,255,0)'); gr.addColorStop(.55, 'rgba(0,0,0,0)'); gr.addColorStop(1, `rgba(0,0,0,${(.3 * k).toFixed(3)})`); sc.fillStyle = gr; sc.fillRect(X0, 0, X1 - X0, 1); }
     };
     size(); addEventListener('resize', debounce(size, 200));
-    return { setArt, draw, size, cv };
+    return { setArt, draw, size, readBase, cv };
   })();
   let raf = 0, lastT = 0, fbuf = null, beat = 0, fxSkip = 0; let vS = 0;
   function loop() { if (!raf) raf = requestAnimationFrame(frame); }
@@ -1164,7 +1168,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
     if (data.tags?.cover?.data?.length) { if (fullUrl) URL.revokeObjectURL(fullUrl); fullUrl = URL.createObjectURL(new Blob([data.tags.cover.data], { type: data.tags.cover.mime })); const u = fullUrl; const im = new Image(); im.src = u; im.decode().then(() => Player.track()?.id === t.id && Pager.setCenter(u)).catch(() => {}); }
     renderLyr(data);
   }
-  function setGlow(u) { Fx.setArt(u); Fx.size(); const g = $('#nGlow'); g.style.opacity = 0; setTimeout(() => { g.style.setProperty('--cov', u ? `url("${u}")` : 'none'); g.style.opacity = ''; }, 260); }
+  function setGlow(u) { Fx.setArt(u); (window.requestIdleCallback || setTimeout)(() => Fx.readBase(), { timeout: 1200 }); const g = $('#nGlow'); g.style.opacity = 0; setTimeout(() => { g.style.setProperty('--cov', u ? `url("${u}")` : 'none'); g.style.opacity = ''; }, 260); }
   function onState() {
     const p = Player.st.playing; PP.set(p); now.classList.toggle('paused', !p); document.body.classList.toggle('paused', !p);
     for (const b of $$('.bars')) b.parentElement.closest('.row')?.classList.toggle('paused', !p);
