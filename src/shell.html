@@ -1004,6 +1004,10 @@ button,.chip,.q,.count,.badge,.nav .lb,.btn,.gt,.mt{text-box:trim-both cap alpha
 /* v26 PWA */
 #instBtn{display:none}
 .can-install #instBtn{display:flex}
+/* v27 封面小一點 */
+.pager{width:clamp(160px,calc(100vh - 480px),88%)}
+@media (min-width:900px){[data-wall="1"] #now .pager{width:clamp(160px,min(calc(100vh - 480px),54%),88%)}}
+@media (max-width:899px){#now .pager{width:min(88%,42vh)}}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
