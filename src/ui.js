@@ -381,16 +381,24 @@ const UI = (() => {
   }
   /* ---------- 類型 ---------- */
   /* 公式封面：名字決定色相、圖樣（同心圓／斜線／波紋／點陣／弧線）與重點圓的位置，同一個名字永遠長一樣 */
+  /* 公式封面：圖樣畫成靜態遮罩，動的是整層的 transform（交給合成器，不重畫），所以一整頁封面一起動也不卡。
+     斜線／波紋／點陣是無縫小圖磚，整層剛好平移一塊磚；同心圓用等比間距的圓，放大一個公比剛好接回原樣。 */
+  const GM = (() => {
+    const enc = s => `url('data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" ' + s + '</svg>')}')`;
+    const ring = (cx, cy) => { let c = ''; for (let r = 2.2; r < 190; r *= 1.14) c += `<circle cx="${cx}" cy="${cy}" r="${r.toFixed(2)}"/>`; return enc(`viewBox="0 0 100 100" fill="none" stroke="#000" stroke-width=".42">${c}`); };
+    return {
+      line: enc('viewBox="0 0 14 14" stroke="#000" stroke-width="1"><path d="M-3.5,3.5L3.5,-3.5M0,14L14,0M10.5,17.5L17.5,10.5"/>'),
+      wave: enc('viewBox="0 0 36 12" fill="none" stroke="#000" stroke-width="1"><path d="M0,6C4.5,1.5 13.5,1.5 18,6S31.5,10.5 36,6"/>'),
+      dot: enc('viewBox="0 0 14 14"><circle cx="7" cy="7" r="1.15"/>'),
+      ring: [ring(0, 0), ring(100, 0), ring(100, 100), ring(0, 100)]
+    };
+  })();
   const gcov = (seed, label, icon) => {
     const n = parseInt(fnv('g' + seed), 36), k = (n >>> 3) % 5, a = (n >>> 6) % 4, tone = (n >>> 9) % 3, dur = 5 + n % 4, dl = -(n % 50) / 10;
-    const grow = (r, st) => `<animate attributeName="r" from="${r}" to="${r + st}" dur="${dur}s" begin="${dl}s" repeatCount="indefinite"/>`;
-    let p = '', mv = '';
-    if (k === 0) { const cx = [0, 100, 100, 0][a], cy = [0, 0, 100, 100][a]; for (let r = 1; r < 170; r += 13) p += `<circle cx="${cx}" cy="${cy}" r="${r}">${grow(r, 13)}</circle>`; }           // 同心圓：一圈圈往外擴
-    else if (k === 1) { for (let x = -160; x < 260; x += 11) p += `<path d="M${x},-60L${x + 90},160"/>`; mv = 'gx'; }                                                                    // 斜線：往旁邊流
-    else if (k === 2) { for (let y = -36; y < 140; y += 11) { let d = `M-140,${y}`; for (let x = -130; x <= 240; x += 8) d += `L${x},${(y + Math.sin(x / 14 + y / 9 + a) * 5).toFixed(1)}`; p += `<path d="${d}"/>`; } mv = 'gw'; }   // 波紋：整片往前捲
-    else if (k === 3) { for (let y = -30; y < 140; y += 12) for (let x = -30; x < 140; x += 12) p += `<circle cx="${x}" cy="${y}" r="1.1" class="gd"/>`; mv = 'gdg'; }                // 點陣：斜向飄
-    else { for (let r = 1; r < 150; r += 15) p += `<circle cx="0" cy="100" r="${r}">${grow(r, 15)}</circle><circle cx="100" cy="0" r="${r}">${grow(r, 15)}</circle>`; }                 // 對角弧線：兩邊互相擴散
-    return `<div class="gcov" style="--tn:${[10, 16, 22][tone]}%;--dur:${dur}s;--dl:${dl}s"><svg viewBox="-30 -30 160 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g><g class="gm ${mv}">${p}</g></g></svg>${icon ? `<span class="i">${icon}</span>` : ''}${label ? `<span class="gt">${esc(label)}</span>` : ''}</div>`;
+    const O = [['0%', '0%'], ['100%', '0%'], ['100%', '100%'], ['0%', '100%']];
+    const rl = c => `<i class="gl gr" style="--m:${GM.ring[c]};transform-origin:${O[c][0]} ${O[c][1]}"></i>`;
+    const lay = k === 0 ? rl(a) : k === 1 ? `<i class="gl gx" style="--m:${GM.line}"></i>` : k === 2 ? `<i class="gl gw" style="--m:${GM.wave}"></i>` : k === 3 ? `<i class="gl gd" style="--m:${GM.dot}"></i>` : rl(3) + rl(1);
+    return `<div class="gcov" style="--tn:${[10, 16, 22][tone]}%;--dur:${dur}s;--dl:${dl}s"><div class="gz">${lay}</div>${icon ? `<span class="i">${icon}</span>` : ''}${label ? `<span class="gt">${esc(label)}</span>` : ''}</div>`;
   };
   const mosaic = arts => `<div class="mosaic">${[0, 1, 2, 3].map(i => artDiv(arts[i % Math.max(1, arts.length)] || '')).join('')}</div>`;
   function vGenres() {

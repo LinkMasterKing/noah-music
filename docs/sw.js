@@ -1,5 +1,5 @@
 /* Noah Music service worker：殼層先快取，頁面走網路優先（有新版就拿新版，離線用快取），字型與 ffmpeg 這類外部檔案用到才存。 */
-const V = 'noah-16a78ef29a';
+const V = 'noah-2370a05da4';
 const RT = 'noah-runtime';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 

@@ -1008,6 +1008,20 @@ button,.chip,.q,.count,.badge,.nav .lb,.btn,.gt,.mt{text-box:trim-both cap alpha
 .pager{width:clamp(160px,calc(100vh - 480px),88%)}
 @media (min-width:900px){[data-wall="1"] #now .pager{width:clamp(160px,min(calc(100vh - 480px),54%),88%)}}
 @media (max-width:899px){#now .pager{width:min(88%,42vh)}}
+/* v28 公式封面：合成器動畫 */
+.gcov .gz{position:absolute;inset:0;transition:transform .9s var(--spring)}
+.card:hover .gcov .gz,.srow:hover .gcov .gz,.hero .gcov:hover .gz{transform:scale(1.1) rotate(4deg)}
+.gcov .gl{position:absolute;inset:-40px;display:block;background:color-mix(in oklab,var(--primary) 62%,transparent);-webkit-mask:var(--m) 0 0/14px 14px repeat;mask:var(--m) 0 0/14px 14px repeat;will-change:transform;animation:var(--dur,6s) linear var(--dl,0s) infinite;backface-visibility:hidden}
+.gcov .gl.gx{animation-name:glx}
+.gcov .gl.gw{-webkit-mask-size:36px 12px;mask-size:36px 12px;animation-name:glw;animation-duration:calc(var(--dur,6s)*1.6)}
+.gcov .gl.gd{background:color-mix(in oklab,var(--primary) 75%,transparent);animation-name:gld}
+.gcov .gl.gr{inset:0;-webkit-mask:var(--m) center/100% 100% no-repeat;mask:var(--m) center/100% 100% no-repeat;animation-name:glr;animation-duration:calc(var(--dur,6s)*.7)}
+@keyframes glx{to{transform:translate3d(14px,0,0)}}
+@keyframes glw{to{transform:translate3d(-36px,0,0)}}
+@keyframes gld{to{transform:translate3d(14px,14px,0)}}
+@keyframes glr{to{transform:scale(1.14)}}
+.gcov .gt,.gcov>.i{z-index:1}
+@media (prefers-reduced-motion:reduce){.gcov .gl{animation:none}}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
