@@ -348,16 +348,21 @@ const Lyrics = (() => {
     return lines;
   }
   async function load(t) {
+    const own = LS.get('lrc:' + t.id, null);
+    if (typeof own === 'string') {
+      let tags = {}; try { tags = await Tags.parse(Tags.fileSource(await Lib.file(t))); } catch {}
+      const p = parse(own); return p ? { synced: p, tags, raw: own, own: true } : own.trim() ? { plain: own.trim(), tags, raw: own, own: true } : { tags, raw: '', own: true };
+    }
     let lrcText = null;
     try { const f = await Lib.lrcFile(t); if (f) { const b = new Uint8Array(await f.arrayBuffer()); lrcText = b[0] === 0xff && b[1] === 0xfe ? new TextDecoder('utf-16le').decode(b) : b[0] === 0xfe && b[1] === 0xff ? new TextDecoder('utf-16be').decode(b) : Tags.smart(b); } } catch {}
     let tags = {};
     try { const f = await Lib.file(t); tags = await Tags.parse(Tags.fileSource(f)); } catch {}
-    if (lrcText) { const p = parse(lrcText); if (p) return { synced: p, tags }; }
-    if (tags.lyrics) { const p = parse(tags.lyrics); if (p) return { synced: p, tags }; }
-    if (tags.sylt) { const p = parse(tags.sylt.map(([s, x]) => `[${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}]${x}`).join('\n')); if (p) return { synced: p, tags }; }
-    if (tags.lyrics?.trim()) return { plain: tags.lyrics.trim(), tags };
-    if (lrcText?.trim()) return { plain: lrcText.replace(/\[[^\]]*\]/g, '').trim(), tags };
-    return { tags };
+    if (lrcText) { const p = parse(lrcText); if (p) return { synced: p, tags, raw: lrcText }; }
+    if (tags.lyrics) { const p = parse(tags.lyrics); if (p) return { synced: p, tags, raw: tags.lyrics }; }
+    if (tags.sylt) { const raw = tags.sylt.map(([s, x]) => `[${String(Math.floor(s / 60)).padStart(2, '0')}:${(s % 60).toFixed(2).padStart(5, '0')}]${x}`).join('\n'); const p = parse(raw); if (p) return { synced: p, tags, raw }; }
+    if (tags.lyrics?.trim()) return { plain: tags.lyrics.trim(), tags, raw: tags.lyrics.trim() };
+    if (lrcText?.trim()) { const raw = lrcText.replace(/\[[^\]]*\]/g, '').trim(); return { plain: raw, tags, raw }; }
+    return { tags, raw: '' };
   }
   return { parse, load };
 })();

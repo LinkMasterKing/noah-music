@@ -1025,6 +1025,41 @@ button,.chip,.q,.count,.badge,.nav .lb,.btn,.gt,.mt{text-box:trim-both cap alpha
 /* v29 新增播放清單：加號的筆畫比方框窄，整組往左收一點才會看起來置中 */
 #railNew{gap:6px;padding:0 20px 0 12px}
 #railNew .i{width:16px;display:grid;place-items:center;overflow:visible}
+
+/* v29 歌詞：小一點、細一點，選中行只讓文字邊緣發光 */
+.ln{font-size:clamp(15px,1.25vw,18px);font-weight:500;line-height:1.5;padding:6px 0;margin:0;border-radius:0;letter-spacing:.01em;
+ filter:blur(var(--b,0px)) drop-shadow(0 0 0 transparent)}
+.ln:hover{background:none;opacity:.62}
+.ln.on,.ln.on:hover{opacity:1;filter:blur(0px) drop-shadow(0 0 9px color-mix(in oklab,var(--on-surface) 42%,transparent))}
+.ln:active{transform:translateY(var(--y,0px)) scale(.97);transition-duration:.15s}
+.ln .tr{font-size:.74em;font-weight:400;opacity:.66;margin-top:2px}
+.ln.gap{height:30px;gap:6px}
+.ln.gap i{width:5px;height:5px}
+#lyr .in{padding:0 4px}
+#lyr .plain{font-size:14px;line-height:1.8;font-weight:400}
+@media (max-width:899px){.ln{font-size:17px}}
+@media (min-width:900px){#now .nb{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#now .side{width:min(100%,460px);justify-self:start}}
+[data-bg=flute] #now .side,[data-bg=streak] #now .side,[data-bg=flow] #now .side,[data-bg=dust] #now .side{border-radius:14px}
+@media (min-width:900px){[data-bg=flute] #now .side,[data-bg=streak] #now .side,[data-bg=flow] #now .side,[data-bg=dust] #now .side{padding:6px 10px 0;margin:-6px -10px 0}}
+.side:not([data-tab=lyr]) #lyrEdit,.side:not([data-tab=queue]) #nqClear{display:none}
+.side[data-tab=queue] #nqClear{opacity:1;pointer-events:auto}
+#lyrEdit .i{font-size:19px}
+/* 歌詞編輯器 */
+.lrbar{display:flex;align-items:center;gap:6px;margin:2px 4px 10px;flex-wrap:wrap}
+.lrbar .tm{font-size:12px;color:var(--on-surface-variant);font-variant-numeric:tabular-nums;margin-left:auto}
+.lb{height:32px;padding:0 13px;border-radius:16px;border:1px solid var(--outline-variant);display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:13px;font-weight:500;line-height:1;transition:transform .35s var(--spring),background .2s}
+.lb .i{font-size:17px;margin-left:-2px}
+.lb:hover{background:color-mix(in oklab,var(--on-surface) 6%,transparent)}
+.lb:active{transform:scale(.94);transition-duration:.1s}
+.lb.pri{background:var(--on-surface);color:var(--surface);border-color:transparent}
+.lb.pri:hover{background:color-mix(in oklab,var(--on-surface) 88%,var(--surface))}
+.lrced{display:block;width:calc(100% - 8px);margin:0 4px;min-height:52vh;resize:vertical;border:1px solid var(--outline-variant);border-radius:12px;background:transparent;color:inherit;
+ font:13px/1.75 ui-monospace,SFMono-Regular,Consolas,monospace;padding:10px 12px;white-space:pre;overflow:auto;outline:none;tab-size:2}
+.lrced:focus{border-color:var(--outline)}
+.lrhint{font-size:11.5px;color:var(--on-surface-variant);margin:8px 6px 4px;line-height:1.6}
+.lrfoot{display:flex;gap:6px;justify-content:flex-end;margin:10px 4px 4px}
+/* 播放頁全開時，後面的介面不繪製 */
+body.nowup #rail,body.nowup #main,body.nowup #bar,body.nowup #tabs{visibility:hidden}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
@@ -1107,7 +1142,7 @@ button,.chip,.q,.count,.badge,.nav .lb,.btn,.gt,.mt{text-box:trim-both cap alpha
    </div>
   </div>
   <div class="side" id="nSide" data-tab="lyr">
-   <div class="stabs"><button data-tab="lyr">歌詞</button><button data-tab="queue">待播清單</button><i class="tind"></i><span class="sp"></span><button class="ib" id="nqClear" title="清除待播清單"><span class="i">clear_all</span></button><button class="ib" id="nSideX" title="收起"><span class="i">close</span></button></div>
+   <div class="stabs"><button data-tab="lyr">歌詞</button><button data-tab="queue">待播清單</button><i class="tind"></i><span class="sp"></span><button class="ib" id="lyrEdit" title="編輯歌詞"><span class="i">edit</span></button><button class="ib" id="nqClear" title="清除待播清單"><span class="i">clear_all</span></button><button class="ib" id="nSideX" title="收起"><span class="i">close</span></button></div>
    <div id="lyr"><div class="in" id="lyrIn"></div></div>
    <div id="nq"><div data-list="1" id="nqList"></div></div>
   </div>

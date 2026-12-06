@@ -30,6 +30,7 @@ const UI = (() => {
     let a = -1, b = -1, raf = 0;
     const draw = () => {
       raf = 0; if (!host.isConnected) return;
+      if (document.body.classList.contains('nowup')) { a = -1; listsDirty = true; return; }
       const top = host.getBoundingClientRect().top - scroller.getBoundingClientRect().top, vh = scroller.clientHeight;
       const s = Math.max(0, Math.floor(-top / rowH) - 6), e = Math.min(host._ids.length, Math.ceil((vh - top) / rowH) + 6);
       if (s === a && e === b) return; a = s; b = e;
@@ -55,7 +56,8 @@ const UI = (() => {
     requestAnimationFrame(() => vlist(host, ids, (id, i, top) => songRow(id, i, top, o)));
     host._ids = ids; return host;
   }
-  const refreshLists = () => { for (const h of $$('.vl,.qgrid')) h._refresh?.(); };
+  let listsDirty = false; // 播放頁蓋住整個畫面時，後面的清單不重畫，關掉時再補
+  const refreshLists = () => { if (document.body.classList.contains('nowup')) { listsDirty = true; return; } listsDirty = false; for (const h of $$('.vl,.qgrid')) h._refresh?.(); };
 
   /* ---------- 標頭 ---------- */
   const head = (title, count, extra = '') => `<div class="vhead"><h1>${esc(title)}</h1>${count != null ? `<span class="count">${count}</span>` : ''}${extra}</div>`;
@@ -787,8 +789,8 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
   /* ---------- 播放器 UI ---------- */
   const now = $('#now');
   let lyr = null, fullUrl = '';
-  function openNow() { now.classList.add('open'); now.setAttribute('aria-hidden', 'false'); loop(); setTimeout(() => drawWall(true), 420); setTimeout(() => { layoutLyr(true); drawNQ(); if (side.dataset.tab === 'queue') nq.scrollTop = Math.max(0, Player.st.qi * 64 - 96); }, 50); }
-  function closeNow() { now.classList.remove('open'); now.setAttribute('aria-hidden', 'true'); }
+  function openNow() { clearTimeout(now._up); now._up = setTimeout(() => now.classList.contains('open') && document.body.classList.add('nowup'), 650); now.classList.add('open'); now.setAttribute('aria-hidden', 'false'); loop(); setTimeout(() => drawWall(true), 420); setTimeout(() => { layoutLyr(true); drawNQ(); if (side.dataset.tab === 'queue') nq.scrollTop = Math.max(0, Player.st.qi * 64 - 96); }, 50); }
+  function closeNow() { clearTimeout(now._up); document.body.classList.remove('nowup'); if (listsDirty) refreshLists(); now.classList.remove('open'); now.setAttribute('aria-hidden', 'true'); }
   $('#barWho').onclick = openNow; $('#nClose').onclick = closeNow;
   { // 迷你播放器：點一下展開、左右滑動切歌
     const m = $('#mini'); let x0 = null, dx = 0;
@@ -813,6 +815,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
   $('#nSideX').onclick = () => { setSide(false); syncPane(); };
   side.querySelector('.stabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab, true); });
   $('#nqClear').onclick = () => Player.clearQueue();
+  $('#lyrEdit').onclick = () => editLyrics();
   nqList.addEventListener('click', e => { const row = e.target.closest('.row'); if (!row) return; if (e.target.closest('[data-rm]')) return Player.removeAt(+row.dataset.i); if (e.target.closest('[data-grip]')) return; Player.playAt(+row.dataset.i); });
   nqList.addEventListener('pointerdown', e => { const g = e.target.closest('[data-grip]'); if (!g) return; dragSort(e, g.closest('.row'), nqList, (f, t) => Player.move(f, t), nq); });
   nqList.addEventListener('contextmenu', e => { const row = e.target.closest('.row'); if (!row) return; e.preventDefault(); menuFor([row.dataset.id], { x: e.clientX, y: e.clientY }); });
@@ -1175,6 +1178,48 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
     if (Player.track()?.id !== t.id) return;
     if (data.tags?.cover?.data?.length) { if (fullUrl) URL.revokeObjectURL(fullUrl); fullUrl = URL.createObjectURL(new Blob([data.tags.cover.data], { type: data.tags.cover.mime })); const u = fullUrl; const im = new Image(); im.src = u; im.decode().then(() => Player.track()?.id === t.id && Pager.setCenter(u)).catch(() => {}); }
     renderLyr(data);
+  }
+  const stamp = s => { const m = Math.floor(s / 60), x = s - m * 60; return `[${String(m).padStart(2, '0')}:${x.toFixed(2).padStart(5, '0')}]`; };
+  function editLyrics() {
+    const t = Player.track(); if (!t) return snack('先播放一首歌');
+    const raw = lyr?.raw ?? '';
+    const head = raw.trim() ? raw : [`[ti:${t.title || ''}]`, `[ar:${t.artist || ''}]`, ''].join('\n');
+    const b = openSheet('編輯歌詞', `<div class="lrbar"><button class="lb" id="leStamp" title="把目前播放時間寫到游標所在行"><span class="i">schedule</span>標記時間</button><button class="lb" id="lePlay" title="播放／暫停"><span class="i">${Player.st.playing ? 'pause' : 'play_arrow'}</span></button><button class="lb" id="leBack" title="倒退 3 秒"><span class="i">replay</span>3 秒</button><span class="tm" id="leTm"></span></div>
+<textarea class="lrced" id="leTx" spellcheck="false" wrap="off"></textarea>
+<div class="lrhint">LRC 格式：每行開頭寫 [分:秒.百分秒]。邊聽邊按「標記時間」（或 Alt+Enter），會把目前時間寫到游標那一行，並跳到下一行。同一時間戳的兩行會當成翻譯。</div>
+<div class="lrfoot">${lyr?.own ? '<button class="lb" id="leReset">還原原本歌詞</button>' : ''}<button class="lb" id="leDl"><span class="i">download</span>.lrc</button><button class="lb pri" id="leSave">儲存</button></div>`);
+    const tx = b.querySelector('#leTx'); tx.value = head;
+    const sig = { signal: sheetAC.signal };
+    const upd = () => { $('#leTm').textContent = fmt(Player.time()) + ' / ' + fmt(Player.duration() || 0); const pi = b.querySelector('#lePlay .i'); if (pi) pi.textContent = Player.st.playing ? 'pause' : 'play_arrow'; };
+    upd(); const iv = setInterval(upd, 250); sheetAC.signal.addEventListener('abort', () => clearInterval(iv));
+    const doStamp = () => {
+      const v = tx.value, c = tx.selectionStart, a = v.lastIndexOf('\n', c - 1) + 1; let e = v.indexOf('\n', c); if (e < 0) e = v.length;
+      const line = v.slice(a, e).replace(/^(\s*\[\d+:\d+(?:[.:]\d+)?\])+/, '');
+      const nl = stamp(Math.max(0, Player.time() - 0.15)) + line;
+      tx.setRangeText(nl, a, e, 'end');
+      let n = a + nl.length + 1; if (n > tx.value.length) { tx.value += '\n'; n = tx.value.length; }
+      tx.setSelectionRange(n, n); tx.focus();
+      const lh = parseFloat(getComputedStyle(tx).lineHeight) || 22, row = tx.value.slice(0, n).split('\n').length - 1;
+      tx.scrollTop = Math.max(0, row * lh - tx.clientHeight / 2);
+    };
+    b.querySelector('#leStamp').addEventListener('click', doStamp, sig);
+    b.querySelector('#lePlay').addEventListener('click', () => { Player.toggle(); setTimeout(upd, 50); }, sig);
+    b.querySelector('#leBack').addEventListener('click', () => Player.seek(Math.max(0, Player.time() - 3)), sig);
+    tx.addEventListener('keydown', e => { if (e.key === 'Enter' && e.altKey) { e.preventDefault(); doStamp(); } }, sig);
+    const apply = (text, own) => { const p = Lyrics.parse(text); renderLyr({ ...(lyr || {}), synced: p || undefined, plain: p ? undefined : (text.trim() || undefined), raw: text, own }); };
+    b.querySelector('#leSave').addEventListener('click', () => {
+      if (Player.track()?.id !== t.id) return snack('歌曲已經換了，沒有儲存');
+      LS.set('lrc:' + t.id, tx.value); apply(tx.value, true); closeSheet(); snack('已儲存歌詞');
+    }, sig);
+    b.querySelector('#leDl').addEventListener('click', () => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + tx.value], { type: 'text/plain;charset=utf-8' }));
+      a.download = `${(t.artist ? t.artist + ' - ' : '') + (t.title || 'lyrics')}.lrc`.replace(/[\\/:*?"<>|]/g, '_'); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, sig);
+    b.querySelector('#leReset')?.addEventListener('click', async () => {
+      try { localStorage.removeItem('mm:lrc:' + t.id); } catch {}
+      closeSheet(); const d = await Lyrics.load(t).catch(() => ({})); if (Player.track()?.id === t.id) renderLyr(d); snack('已還原');
+    }, sig);
+    setTimeout(() => tx.focus({ preventScroll: true }), 300);
   }
   function setGlow(u) { Fx.setArt(u); (window.requestIdleCallback || setTimeout)(() => Fx.readBase(), { timeout: 1200 }); const g = $('#nGlow'); g.style.opacity = 0; setTimeout(() => { g.style.setProperty('--cov', u ? `url("${u}")` : 'none'); g.style.opacity = ''; }, 260); }
   function onState() {
