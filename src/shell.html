@@ -1073,6 +1073,13 @@ body.nowup #rail,body.nowup #main,body.nowup #bar,body.nowup #tabs{visibility:hi
 #lyr .in{padding:0 18px}
 .ln{padding:8px 18px;margin:-2px -18px}
 .ln.on,.ln.on:hover{filter:blur(0px) drop-shadow(0 0 7px color-mix(in oklab,var(--on-surface) 40%,transparent))}
+/* v33 歌手頁光暈延伸到搜尋列後面：頁首在頂端時透明，捲動後才補底色 */
+.ahero{margin-top:calc(-4px - var(--toph,72px))}
+@media (min-width:900px){.ahero{padding-top:calc(56px + var(--toph,72px))}}
+@media (max-width:899px){.ahero{height:calc(clamp(340px,56vh,540px) + var(--toph,72px))}}
+#top{transition:background-color .3s,-webkit-backdrop-filter .3s,backdrop-filter .3s}
+#main:not(.scrolled):has(.ahero) #top{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+#main:not(.scrolled):has(.ahero) #search{background:color-mix(in oklab,var(--surface-3) 70%,transparent)}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>

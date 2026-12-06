@@ -1,6 +1,11 @@
 /* ================= 介面 ================= */
 const UI = (() => {
   const main = $('#main'), view = $('#view');
+  { // 頁首（搜尋列）高度給歌手頁的光暈往上延伸；捲動後搜尋列才補回底色
+    const top = $('#top'), setH = () => document.documentElement.style.setProperty('--toph', top.offsetHeight + 'px');
+    setH(); addEventListener('resize', setH); new ResizeObserver(setH).observe(top);
+    let sc = false; main.addEventListener('scroll', () => { const v = main.scrollTop > 24; if (v !== sc) { sc = v; main.classList.toggle('scrolled', v); } }, { passive: true });
+  }
   const L = Lib.L;
   const tr = id => L.byId.get(id);
   const ICON = { songs: 'music_note', albums: 'album', artists: 'artist', genres: 'genres', folders: 'folder', playlists: 'library_music' };
