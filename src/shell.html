@@ -1090,6 +1090,21 @@ body.nowup #rail,body.nowup #main,body.nowup #bar,body.nowup #tabs{visibility:hi
 /* v35 隱藏的隨機播放浮動鍵會滑到底部列音量上方、仍然吃點擊（點音量變成全部隨機播放）：隱藏時不可點、動畫完就不顯示 */
 .fab{transition:transform .5s var(--spring),opacity .25s,border-radius .4s var(--spring),visibility 0s}
 .fab.hide{pointer-events:none;visibility:hidden;transition:transform .5s var(--spring),opacity .25s,border-radius .4s var(--spring),visibility 0s .5s}
+/* v36 桌面：歌詞／待播清單改成貼齊右緣的實心側板，從右邊彈出、彈回去（只動 transform，不重排） */
+@media (min-width:900px){
+ #now{--pw:clamp(340px,30vw,460px)}
+ #now .nb,#now.nolyr .nb,#now.noside .nb{grid-template-columns:minmax(0,1fr)!important}
+ #now .side,#now.nolyr .side,#now.noside .side,
+ [data-bg=flute] #now .side,[data-bg=streak] #now .side,[data-bg=flow] #now .side,[data-bg=dust] #now .side{
+  display:grid;position:fixed;top:0;right:0;bottom:0;width:var(--pw);margin:0;padding:14px 22px 0;z-index:6;border-radius:0;
+  background:var(--surface-1);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:-1px 0 0 color-mix(in oklab,var(--outline-variant) 60%,transparent),-18px 0 40px rgb(0 0 0/.18);
+  transform:none;visibility:visible;transition:transform .62s var(--spring),visibility 0s;contain:layout paint}
+ #now.noside .side{transform:translateX(calc(100% + 48px));visibility:hidden;transition:transform .5s cubic-bezier(.4,0,.2,1),visibility 0s .5s}
+ #now .left{transition:transform .62s var(--spring);transform:translateX(calc(var(--pw) / -2))}
+ #now.noside .left{transform:none}
+ #now .nt>.q,#now .nt>#nMore{transition:transform .62s var(--spring)}
+ #now:not(.noside) .nt>.q,#now:not(.noside) .nt>#nMore{transform:translateX(calc(-1 * var(--pw)))}
+}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
