@@ -1038,7 +1038,7 @@ button,.chip,.q,.count,.badge,.nav .lb,.btn,.gt,.mt{text-box:trim-both cap alpha
 #lyr .in{padding:0 4px}
 #lyr .plain{font-size:14px;line-height:1.8;font-weight:400}
 @media (max-width:899px){.ln{font-size:17px}}
-@media (min-width:900px){#now .nb{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#now .side{width:min(100%,460px);justify-self:start}}
+@media (min-width:900px){#now .nb{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#now .side{width:min(100%,460px);justify-self:start}#now.nolyr .nb{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
 [data-bg=flute] #now .side,[data-bg=streak] #now .side,[data-bg=flow] #now .side,[data-bg=dust] #now .side{border-radius:14px}
 @media (min-width:900px){[data-bg=flute] #now .side,[data-bg=streak] #now .side,[data-bg=flow] #now .side,[data-bg=dust] #now .side{padding:6px 10px 0;margin:-6px -10px 0}}
 .side:not([data-tab=lyr]) #lyrEdit,.side:not([data-tab=queue]) #nqClear{display:none}
@@ -1062,6 +1062,12 @@ button,.chip,.q,.count,.badge,.nav .lb,.btn,.gt,.mt{text-box:trim-both cap alpha
 body.nowup #rail,body.nowup #main,body.nowup #bar,body.nowup #tabs{visibility:hidden}
 /* v30 側欄不用 backdrop-filter：底下畫布每格都在動，即時模糊整塊會卡；改成半透明實色 */
 [data-bg=flute] #now .side,[data-bg=streak] #now .side,[data-bg=flow] #now .side,[data-bg=dust] #now .side{-webkit-backdrop-filter:none;backdrop-filter:none;background:color-mix(in oklab,var(--surface) 78%,transparent);contain:layout paint}
+/* v31 歌詞換行：由左到右慢慢亮起（遮罩掃過），亮度與光暈都用長而柔的曲線 */
+@property --lit{syntax:'<percentage>';inherits:false;initial-value:140%}
+.ln{transition:transform .75s var(--spring),opacity .7s cubic-bezier(.4,0,.2,1),filter .9s cubic-bezier(.4,0,.2,1);
+ -webkit-mask-image:linear-gradient(90deg,#000 calc(var(--lit) - 30%),rgba(0,0,0,.3) var(--lit));mask-image:linear-gradient(90deg,#000 calc(var(--lit) - 30%),rgba(0,0,0,.3) var(--lit))}
+.ln.on:not(:has(.w)){animation:lit 1.1s cubic-bezier(.35,0,.25,1) both}
+@keyframes lit{from{--lit:0%}to{--lit:140%}}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
