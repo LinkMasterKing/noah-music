@@ -49,7 +49,7 @@ const UI = (() => {
     let a = -1, b = -1, raf = 0;
     const draw = () => {
       raf = 0; if (!host.isConnected) return;
-      if (document.body.classList.contains('nowup')) { a = -1; listsDirty = true; return; }
+      if (document.body.classList.contains('nowup') && !host.closest('#now')) { a = -1; listsDirty = true; return; }
       const top = host.getBoundingClientRect().top - scroller.getBoundingClientRect().top, vh = scroller.clientHeight;
       const s = Math.max(0, Math.floor(-top / rowH) - 6), e = Math.min(host._ids.length, Math.ceil((vh - top) / rowH) + 6);
       if (s === a && e === b) return; a = s; b = e;
@@ -76,7 +76,7 @@ const UI = (() => {
     host._ids = ids; return host;
   }
   let listsDirty = false; // 播放頁蓋住整個畫面時，後面的清單不重畫，關掉時再補
-  const refreshLists = () => { if (document.body.classList.contains('nowup')) { listsDirty = true; return; } listsDirty = false; for (const h of $$('.vl,.qgrid')) h._refresh?.(); };
+  const refreshLists = () => { const up = document.body.classList.contains('nowup'); listsDirty = up; for (const h of $$('.vl,.qgrid')) if (!up || h.closest('#now')) h._refresh?.(); };
 
   /* ---------- 標頭 ---------- */
   const head = (title, count, extra = '') => `<div class="vhead"><h1>${esc(title)}</h1>${count != null ? `<span class="count">${count}</span>` : ''}${extra}</div>`;
@@ -848,7 +848,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
   for (const id of ['bPrev', 'nPrev']) $('#' + id).onclick = e => { skipAnim(e.currentTarget, -1); Player.prev(); };
   for (const id of ['bShuf', 'nShuf']) $('#' + id).onclick = e => { e.currentTarget.querySelector('.i').animate([{ transform: 'scaleX(-1) rotate(30deg) scale(.6)' }, { transform: 'none' }], { duration: 560, easing: SPR }); Player.toggleShuffle(); };
   for (const id of ['bRep', 'nRep']) $('#' + id).onclick = () => Player.cycleRepeat();
-  $('#bQueue').onclick = sheetQueue; $('#nQueue').onclick = () => paneBtn('queue');
+  $('#bQueue').onclick = () => { if (innerWidth < 900) return sheetQueue(); openNow(); now.classList.remove('noside'); setTab('queue', true); }; $('#nQueue').onclick = () => paneBtn('queue');
   for (const id of ['bEq', 'nEq']) $('#' + id).onclick = sheetEq;
   for (const id of ['bSleep', 'nSleep']) $('#' + id).onclick = sheetSleep;
   $('#setBtn').onclick = $('#setBtn2').onclick = () => { clearSearch(); go('settings'); };
@@ -1067,7 +1067,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
     else { lyrIn.innerHTML = ''; lyrBox.insertAdjacentHTML('beforeend', `<div class="none">沒有歌詞</div>`); }
     now.classList.toggle('nolyr', !(data?.synced || data?.plain));
     if (data && !userTab) setTab(data.synced || data.plain ? 'lyr' : 'queue');
-    $$('#bLyr').forEach(b => b.classList.toggle('on', !!(data?.synced || data?.plain)));
+    $$('#bLyr').forEach(b => b.classList.toggle('dim', !(data?.synced || data?.plain)));
     layoutLyr(true);
   }
   function findLine(t) { const a = lyr.synced; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t + 0.15) { r = m; lo = m + 1; } else hi = m - 1; } return r; }

@@ -1080,6 +1080,13 @@ body.nowup #rail,body.nowup #main,body.nowup #bar,body.nowup #tabs{visibility:hi
 #top{transition:background-color .3s,-webkit-backdrop-filter .3s,backdrop-filter .3s}
 #main:not(.scrolled):has(.ahero) #top{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
 #main:not(.scrolled):has(.ahero) #search{background:color-mix(in oklab,var(--surface-3) 70%,transparent)}
+#nq,#lyr{scrollbar-width:none}#nq::-webkit-scrollbar,#lyr::-webkit-scrollbar{display:none}
+/* v34 底部列：按鈕狀態一致（只換色、不填滿）；沒有歌詞時歌詞鍵變淡 */
+.ib.on .i{font-variation-settings:'FILL' 0,'wght' 300,'GRAD' 0,'opsz' 24}
+#bLyr.dim{opacity:.45}
+/* 合輯封面：只用一層 clip-path 裁圓角，避免底圖在圓角邊緣露出亮邊 */
+.mixcov{overflow:visible;border-radius:0}
+.mixcov .art{inset:-1px!important;width:auto!important;height:auto!important}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
