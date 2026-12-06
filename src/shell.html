@@ -1068,6 +1068,11 @@ body.nowup #rail,body.nowup #main,body.nowup #bar,body.nowup #tabs{visibility:hi
  -webkit-mask-image:linear-gradient(90deg,#000 calc(var(--lit) - 30%),rgba(0,0,0,.3) var(--lit));mask-image:linear-gradient(90deg,#000 calc(var(--lit) - 30%),rgba(0,0,0,.3) var(--lit))}
 .ln.on:not(:has(.w)){animation:lit 1.1s cubic-bezier(.35,0,.25,1) both}
 @keyframes lit{from{--lit:0%}to{--lit:140%}}
+/* v32 光暈不被切：每行左右留 18px 給光暈（遮罩只畫在元素框內），外層往回收，文字位置不變 */
+#lyr{margin:0 -14px}
+#lyr .in{padding:0 18px}
+.ln{padding:8px 18px;margin:-2px -18px}
+.ln.on,.ln.on:hover{filter:blur(0px) drop-shadow(0 0 7px color-mix(in oklab,var(--on-surface) 40%,transparent))}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
