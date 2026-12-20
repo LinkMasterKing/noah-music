@@ -48,7 +48,7 @@ const UI = (() => {
     if (host._refresh) { host._refresh(); return host; }
     let a = -1, b = -1, raf = 0;
     const draw = () => {
-      raf = 0; if (!host.isConnected) return;
+      raf = 0; if (!host.isConnected || host._lock) return; // 拖曳排序中不重畫，不然被拖的那列會被換掉
       if (document.body.classList.contains('nowup') && !host.closest('#now')) { a = -1; listsDirty = true; return; }
       const top = host.getBoundingClientRect().top - scroller.getBoundingClientRect().top, vh = scroller.clientHeight;
       const s = Math.max(0, Math.floor(-top / rowH) - 6), e = Math.min(host._ids.length, Math.ceil((vh - top) / rowH) + 6);
@@ -71,8 +71,8 @@ const UI = (() => {
 <span class="du">${t.dur ? fmt(t.dur) : ''}</span>${o.rm ? `<button class="ib" data-rm title="移除"><span class="i">close</span></button>` : `<button class="ib" data-more title="更多"><span class="i">more_vert</span></button>`}</div>`;
   }
   function songList(ids, o = {}) {
-    const host = document.createElement('div'); host.dataset.list = '1'; host._opts = o;
-    requestAnimationFrame(() => vlist(host, ids, (id, i, top) => songRow(id, i, top, o)));
+    const host = document.createElement('div'); host.dataset.list = '1'; host._opts = o; const signal = viewAC.signal; // 建立當下的頁面：下一幀才掛監聽時頁面可能已經換了
+    requestAnimationFrame(() => { if (!signal.aborted) vlist(host, ids, (id, i, top) => songRow(id, i, top, o), { signal }); });
     host._ids = ids; return host;
   }
   let listsDirty = false; // 播放頁蓋住整個畫面時，後面的清單不重畫，關掉時再補
@@ -332,7 +332,7 @@ const UI = (() => {
     const ev = hist.filter(e => e[0] >= from);
     const dur = s => { const m = Math.round(s / 60), hh = Math.floor(m / 60); return hh ? `${hh} 小時 ${m % 60} 分` : `${m} 分`; };
     const dk = ts => { const d = new Date(ts); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
-    const days = new Set(hist.map(e => dk(e[0]))); let streak = 0; for (let t = now; days.has(dk(t)); t -= day) streak++;
+    const days = new Set(hist.map(e => dk(e[0]))); let streak = 0; for (let t = days.has(dk(now)) ? now : now - day; days.has(dk(t)); t -= day) streak++; // 今天還沒聽不算斷
     const chipsH = `<div class="hchips">${[['7', '7 天'], ['30', '30 天'], ['year', '今年'], ['all', '全部']].map(([k, n]) => `<button class="chip${statP === k ? ' on' : ''}" data-sp="${k}">${n}</button>`).join('')}</div>`;
     if (!hist.length) { view.innerHTML = head('聽歌記錄', null) + `<div class="empty"><div class="hint">開始聽歌後，這裡會出現你的聆聽時間、最常聽的歌曲與歌手。</div></div>`; return; }
     // 圖表：7／30 天按日，今年／全部按月
@@ -519,10 +519,11 @@ const UI = (() => {
     dragSort(e, g.closest('.row'), host, (from, to) => { const p = Lists.get(pid); const ids = p.ids.filter(id => L.byId.has(id)); const [x] = ids.splice(from, 1); ids.splice(to, 0, x); p.ids = ids; Lists.saveAll(); render(); });
   });
   function dragSort(e, row, host, done, scroller = main) {
-    e.preventDefault(); const from = +row.dataset.i, y0 = e.clientY, st0 = scroller.scrollTop; row.classList.add('drag'); row.style.zIndex = 3; row.style.transition = 'none';
+    if (e.button > 0) return;
+    e.preventDefault(); const from = +row.dataset.i, y0 = e.clientY, st0 = scroller.scrollTop; row.classList.add('drag'); row.style.zIndex = 3; row.style.transition = 'none'; host._lock = true;
     const mv = ev => { const dy = ev.clientY - y0 + scroller.scrollTop - st0; row.style.transform = `translateY(${dy}px) scale(1.02)`; const r = scroller.getBoundingClientRect(); if (ev.clientY < r.top + 60) scroller.scrollTop -= 8; if (ev.clientY > r.bottom - 60) scroller.scrollTop += 8; };
-    const up = ev => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); const dy = ev.clientY - y0 + scroller.scrollTop - st0; const to = clamp(from + Math.round(dy / 64), 0, host._ids.length - 1); row.style.transform = ''; row.classList.remove('drag'); if (to !== from) done(from, to); };
-    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+    const up = ev => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); host._lock = false; const dy = ev.type === 'pointercancel' ? 0 : ev.clientY - y0 + scroller.scrollTop - st0; const to = clamp(from + Math.round(dy / 64), 0, host._ids.length - 1); row.style.transform = ''; row.style.zIndex = ''; row.style.transition = ''; row.classList.remove('drag'); if (to !== from) done(from, to); else host._refresh?.(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
 
   /* ---------- 右鍵選單 ---------- */
@@ -533,7 +534,7 @@ const UI = (() => {
       ['queue_play_next', '下一首播放', () => { Player.playNext(ids); snack('將在下一首播放'); }],
       ['add_to_queue', '加入佇列', () => { Player.enqueue(ids); snack('已加入佇列'); }],
       ['playlist_add', '加入播放清單', () => sheetPick(ids)],
-      ['thumb_up', Lists.isFav(t.id) ? '收回讚' : '讚', () => { Lists.toggleFav(t.id); updateHeart(); }],
+      ['thumb_up', Lists.isFav(t.id) ? '收回讚' : '讚', () => { Lists.toggleFav(t.id); updateHeart(); if (route === 'pl-fav' && !now.classList.contains('open')) render(); }],
       ['album', '前往專輯', () => { closeNow(); go(t.ak); }],
       ['artist', '前往歌手', () => { closeNow(); go(artistOf(t.artist)); }],
       ['folder', '前往資料夾', () => { closeNow(); go('fo-' + fnv(t.dir)); }],
@@ -567,9 +568,9 @@ const UI = (() => {
     const pls = Lists.all().filter(p => !p.m3u);
     const b = openSheet('加入播放清單', `<div style="display:flex;gap:8px;margin:4px 4px 12px"><input class="field" id="npName" placeholder="新的播放清單" maxlength="80"><button class="ib on" id="npGo" title="建立"><span class="i">add</span></button></div>` +
       `<button class="mi" data-p="__fav"><span class="i fill" style="color:var(--primary)">thumb_up</span>按讚的歌曲</button>` + pls.map(p => `<button class="mi" data-p="${p.id}"><span class="i">queue_music</span>${esc(p.name)}<span class="r">${p.ids.length}</span></button>`).join(''));
-    const make = () => { const n = $('#npName').value.trim(); if (!n) return $('#npName').focus(); const p = Lists.create(n, ids); closeSheet(); snack(`已加入「${n}」`, '查看', () => go('pl-' + p.id)); if (route === 'playlists') render(); };
+    const make = () => { const n = $('#npName').value.trim(); if (!n) return $('#npName').focus(); const p = Lists.create(n, ids); closeSheet(); snack(`已加入「${n}」`, '查看', () => go('pl-' + p.id)); if (route === 'playlists') render(); else renderRail(); };
     $('#npGo').onclick = make; $('#npName').onkeydown = e => e.key === 'Enter' && make();
-    b.addEventListener('click', e => { const x = e.target.closest('[data-p]'); if (!x) return; if (x.dataset.p === '__fav') { ids.forEach(id => Lists.isFav(id) || Lists.toggleFav(id)); updateHeart(); snack('已按讚'); } else { Lists.add(x.dataset.p, ids); snack(`已加入「${Lists.get(x.dataset.p).name}」`); } closeSheet(); });
+    b.addEventListener('click', e => { const x = e.target.closest('[data-p]'); if (!x) return; if (x.dataset.p === '__fav') { ids.forEach(id => Lists.isFav(id) || Lists.toggleFav(id)); updateHeart(); snack('已按讚'); } else { Lists.add(x.dataset.p, ids); snack(`已加入「${Lists.get(x.dataset.p).name}」`); } closeSheet(); if (route === 'pl-' + x.dataset.p || route === 'pl-fav') render(); else renderRail(); });
   }
   function sheetNewPl() {
     openSheet('新增播放清單', `<div style="display:flex;gap:8px;margin:4px"><input class="field" id="npName" placeholder="名稱" maxlength="80"><button class="ib on" id="npGo" title="建立"><span class="i">check</span></button></div>`);
@@ -629,12 +630,13 @@ ${Player.FREQ.map((f, i) => `<g class="eqk" data-i="${i}" opacity="${on}"><line 
     };
     requestAnimationFrame(draw); new ResizeObserver(draw).observe(box);
     box.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
       const W = box.clientWidth, H = box.clientHeight, pad = 22, mid = H / 2 - 8, sc = (mid - pad) / 12; const r = box.getBoundingClientRect();
       const x = e.clientX - r.left; let i = 0, best = 1e9; Player.FREQ.forEach((f, k) => { const d = Math.abs(14 + fx(f) * (W - 28) - x); if (d < best) { best = d; i = k; } });
       if (!S.eqOn) { S.eqOn = true; $('#eqSw').classList.add('on'); }
       box.setPointerCapture(e.pointerId);
       const set = ev => { S.eq[i] = clamp(Math.round((mid - (ev.clientY - r.top)) / sc * 2) / 2, -12, 12); S.preset = 'custom'; $$('#eqp .chip').forEach(c => c.classList.remove('on')); Player.applyEq(); Player.saveSet(); draw(); };
-      set(e); box.onpointermove = set; box.onpointerup = () => { box.onpointermove = null; };
+      set(e); box.onpointermove = set; box.onpointerup = box.onpointercancel = () => { box.onpointermove = box.onpointerup = box.onpointercancel = null; };
     });
     $('#eqp').onclick = e => { const c = e.target.closest('[data-p]'); if (!c) return; S.preset = c.dataset.p; S.eq = [...PRESETS[c.dataset.p][1]]; S.eqOn = true; $('#eqSw').classList.add('on'); $$('#eqp .chip').forEach(x => x.classList.toggle('on', x === c)); Player.applyEq(); Player.saveSet(); draw(); };
     $('#eqSw').onclick = e => { S.eqOn = !S.eqOn; e.currentTarget.classList.toggle('on', S.eqOn); e.currentTarget.setAttribute('aria-checked', S.eqOn); Player.applyEq(); Player.saveSet(); draw(); syncEqBtn(); };
@@ -794,6 +796,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
     const upd = () => { if (!el.classList.contains('drag')) el.style.setProperty('--v', clamp(get(), 0, 1)); };
     el._upd = upd; upd();
     el.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
       el.setPointerCapture(e.pointerId); el.classList.add('drag');
       const at = ev => { const r = el.getBoundingClientRect(); const v = clamp((ev.clientX - r.left) / r.width, 0, 1); el.style.setProperty('--v', v); if (tp && tip) tp.textContent = tip(v); input?.(v); return v; };
       let v = at(e);
@@ -814,7 +817,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
   { // 迷你播放器：點一下展開、左右滑動切歌
     const m = $('#mini'); let x0 = null, dx = 0;
     const parts = () => [m.querySelector('.tx'), m.querySelector('.art')];
-    m.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; x0 = e.clientX; dx = 0; m.setPointerCapture(e.pointerId); });
+    m.addEventListener('pointerdown', e => { if (e.button > 0 || e.target.closest('button')) return; x0 = e.clientX; dx = 0; m.setPointerCapture(e.pointerId); });
     m.addEventListener('pointermove', e => { if (x0 == null) return; dx = e.clientX - x0; for (const p of parts()) { p.style.transition = 'none'; p.style.transform = `translateX(${dx * 0.6}px)`; p.style.opacity = 1 - Math.min(0.7, Math.abs(dx) / 200); } });
     const end = () => { if (x0 == null) return; x0 = null; for (const p of parts()) { p.style.transition = 'transform .5s var(--spring),opacity .2s'; p.style.transform = ''; p.style.opacity = ''; }
       if (Math.abs(dx) < 8) return openNow(); if (dx < -56) Player.next(); else if (dx > 56) goPrev(); };
@@ -868,9 +871,11 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
   // 波浪進度條
   const wave = $('#nSeek'); let amp = 0, phase = 0, wSeek = null;
   wave.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
     wave.setPointerCapture(e.pointerId);
     const at = ev => { const r = wave.getBoundingClientRect(); wSeek = clamp((ev.clientX - r.left) / r.width, 0, 1); };
-    at(e); wave.onpointermove = at; wave.onpointerup = () => { wave.onpointermove = wave.onpointerup = null; Player.seek(wSeek * Player.duration()); wSeek = null; };
+    at(e); wave.onpointermove = at; wave.onpointerup = () => { wave.onpointermove = wave.onpointerup = wave.onpointercancel = null; Player.seek(wSeek * Player.duration()); wSeek = null; };
+    wave.onpointercancel = () => { wave.onpointermove = wave.onpointerup = wave.onpointercancel = null; wSeek = null; }; // 觸控被系統取消時要放開，不然進度會卡在手指的位置
   });
   let wW = 0, wX = -1, wCur = '', wPx = '', wLvl = 0, wT0 = 0, wPh1 = 0, wPh2 = 0;
   new ResizeObserver(() => { wW = wave.clientWidth; wX = -1; }).observe(wave);
@@ -898,8 +903,6 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
     wPath.setAttribute('d', d);
     const px = x.toFixed(1) + 'px'; if (px !== wPx) wave.style.setProperty('--x', wPx = px);
     const cur = fmt(p * Player.duration()); if (cur !== wCur) $('#nCur').textContent = wCur = cur;
-    return;
-    $('#nCur').textContent = fmt(p * Player.duration());
   }
 
   // 每格更新
@@ -1085,10 +1088,14 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
       L.classList.toggle('on', k === lyrIdx); L.classList.toggle('past', k < lyrIdx);
     }
   }
+  /* 逐字歌詞：換行（含往回拖）時把其他行的字填滿或清空，不然往回跳的時候後面的行還是亮的 */
+  function resetWords(i) {
+    lyr.synced.forEach((L, k) => { if (!L.words || k === i) return; const el = lyrIn.children[k]; if (!el) return; const v = k < i ? 1 : 0; for (const w of el.querySelectorAll('.w')) w.style.setProperty('--p', v); });
+  }
   function tickLyr(t) {
     if (!lyr?.synced) return;
     const i = findLine(t);
-    if (i !== lyrIdx) { lyrIdx = i; if (Date.now() >= manualUntil) manualOff = 0; layoutLyr(false); }
+    if (i !== lyrIdx) { lyrIdx = i; if (Date.now() >= manualUntil) manualOff = 0; layoutLyr(false); resetWords(i); }
     const L = lyr.synced[i]; const el = lyrIn.children[i];
     if (L?.words && el) { const ws = el.querySelectorAll('.w'); L.words.forEach((w, k) => ws[k]?.style.setProperty('--p', clamp((t - w.t) / Math.max(0.05, w.e - w.t), 0, 1))); }
   }
@@ -1139,7 +1146,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
       for (const cd of cards) cd.animate(ps.map(p => { const r = coverCalc(cd._o + p, W, fx); return r.clip ? { transform: r.tf, opacity: r.op, clipPath: r.clip } : { transform: r.tf, opacity: r.op }; }), { duration: (ps.length - 1) * 1000 / 30, easing: 'linear' });
     }
     let x0 = null, dx = 0, t0 = 0;
-    el.addEventListener('pointerdown', e => { for (const cd of cards) cd.getAnimations().forEach(a => a.cancel()); x0 = e.clientX; dx = 0; t0 = performance.now(); el.setPointerCapture(e.pointerId); el.classList.add('drag'); sides(); });
+    el.addEventListener('pointerdown', e => { if (e.button > 0) return; for (const cd of cards) cd.getAnimations().forEach(a => a.cancel()); x0 = e.clientX; dx = 0; t0 = performance.now(); el.setPointerCapture(e.pointerId); el.classList.add('drag'); sides(); });
     el.addEventListener('pointermove', e => { if (x0 == null) return; dx = e.clientX - x0; const [p, n] = nb(); let v = dx / (el.clientWidth + 36); if ((v > 0 && !p) || (v < 0 && !n)) v *= 0.25; sp.to(v, true); });
     const end = () => {
       if (x0 == null) return; x0 = null; el.classList.remove('drag');
@@ -1294,7 +1301,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; document.documentElement.classList.add('can-install'); });
   addEventListener('appinstalled', () => { instEv = null; document.documentElement.classList.remove('can-install'); snack('已安裝 Noah Music'); });
   document.addEventListener('click', e => { if (e.target.closest('#instBtn') && instEv) instEv.prompt(); });
-  if ('launchQueue' in window) launchQueue.setConsumer(async p => { const f = await Promise.all((p.files || []).map(x => x.getFile())); if (f.length) runScan(q => Lib.fromFiles(f, q)); });
+  if ('launchQueue' in window) launchQueue.setConsumer(async p => { const f = await Promise.all((p.files || []).map(x => x.getFile())); if (!f.length) return; await runScan(q => Lib.fromFiles(f, q)); const ids = f.map(x => '檔案/' + x.name).filter(id => L.byId.has(id)); if (ids.length) Player.setQueue(ids, 0, { shuffle: false }); }); // 從系統「用 Noah Music 開啟」就直接播
   { const mt = document.querySelector('meta[name=theme-color]'), R = document.documentElement;
     const sync = debounce(() => { const c = getComputedStyle(R).getPropertyValue('--surface').trim(); if (!c || !mt) return; try { const x = new OffscreenCanvas(1, 1).getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); const [r, g, b] = x.getImageData(0, 0, 1, 1).data; mt.content = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join(''); } catch { mt.content = c; } }, 120);
     new MutationObserver(sync).observe(R, { attributes: true, attributeFilter: ['style', 'data-theme', 'class'] }); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync); sync(); }
@@ -1315,7 +1322,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
 
   /* ---------- 鍵盤 ---------- */
   addEventListener('keydown', e => {
-    if (e.key === 'Escape') { if (ctx.classList.contains('on')) return ctx.classList.remove('on'); if (sheet.classList.contains('on')) return closeSheet(); if (now.classList.contains('open')) return closeNow(); if (document.activeElement === q) { q.value = ''; render(); q.blur(); } return; }
+    if (e.key === 'Escape') { if (ctx.classList.contains('on')) return ctx.classList.remove('on'); if (sheet.classList.contains('on')) return closeSheet(); if (now.classList.contains('open')) return closeNow(); if (document.activeElement === q) { clearSearch(); render(); q.blur(); } return; }
     if (e.target.closest('input,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (k === ' ') { if (e.target.closest('button,.row,.card')) return; e.preventDefault(); Player.toggle(); }
