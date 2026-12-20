@@ -129,7 +129,7 @@ input{font:inherit;color:inherit}
 .row:hover .ib,.row:focus-within .ib{opacity:1}
 @media (hover:none){.row .ib{opacity:.7}}
 .row.drag{opacity:.4}
-.row .grip{cursor:grab;opacity:.6}
+.row .grip{cursor:grab;opacity:.6;touch-action:none}
 .bars{display:inline-flex;align-items:flex-end;gap:2px;height:16px;width:16px;flex:none}
 .bars i{flex:1;background:currentColor;border-radius:2px;height:40%;animation:bar 1s var(--emph) infinite alternate}
 .bars i:nth-child(2){animation-delay:-.4s}.bars i:nth-child(3){animation-delay:-.75s}
@@ -1206,7 +1206,7 @@ body.nowup #rail,body.nowup #main,body.nowup #bar,body.nowup #tabs{visibility:hi
 <script>
 /* ---------- 標籤解析：ID3v1/v2、FLAC、Ogg(Vorbis/Opus)、MP4/M4A、ASF/WMA、APEv2、WAV、AIFF、DSF、WavPack ---------- */
 const Tags = (() => {
-  const GENRES = ['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal','New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska','Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion','Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','AlternRock','Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic','Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy','Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave','Psychadelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro','Musical','Rock & Roll','Hard Rock'];
+  const GENRES = ['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal','New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska','Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion','Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','AlternRock','Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic','Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy','Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave','Psychadelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro','Musical','Rock & Roll','Hard Rock','Folk','Folk-Rock','National Folk','Swing','Fast Fusion','Bebop','Latin','Revival','Celtic','Bluegrass','Avantgarde','Gothic Rock','Progressive Rock','Psychedelic Rock','Symphonic Rock','Slow Rock','Big Band','Chorus','Easy Listening','Acoustic','Humour','Speech','Chanson','Opera','Chamber Music','Sonata','Symphony','Booty Bass','Primus','Porn Groove','Satire','Slow Jam','Club','Tango','Samba','Folklore','Ballad','Power Ballad','Rhythmic Soul','Freestyle','Duet','Punk Rock','Drum Solo','A Cappella','Euro-House','Dance Hall','Goa','Drum & Bass','Club-House','Hardcore','Terror','Indie','BritPop','Afro-Punk','Polsk Punk','Beat','Christian Gangsta Rap','Heavy Metal','Black Metal','Crossover','Contemporary Christian','Christian Rock','Merengue','Salsa','Thrash Metal','Anime','JPop','Synthpop'];
   const td = (l, f) => { try { return new TextDecoder(l, f ? { fatal: true } : undefined); } catch { return null; } };
   const U8 = td('utf-8'), U8F = td('utf-8', 1), B5 = td('big5', 1), GBK = td('gbk', 1), L1 = td('latin1'), U16LE = td('utf-16le'), U16BE = td('utf-16be');
   /* 舊 MP3 常把中文用 Big5／GBK 塞在 latin1 欄位：依序嘗試 */
@@ -1226,7 +1226,10 @@ const Tags = (() => {
   const year = s => { const m = /(\d{4})/.exec(s || ''); return m ? +m[1] : 0; };
   function genre(s) {
     s = clean(s); if (!s) return '';
-    const m = /^\((\d+)\)(.*)$/.exec(s); if (m) return m[2].trim() || GENRES[+m[1]] || '';
+    if (/^\((\d+|RX|CR)\)/.test(s)) { // ID3v2.3：(17)(18)Text，後面的文字優先，否則把每個編號都換成名稱
+      const refs = []; const rest = s.replace(/\((\d+|RX|CR)\)/g, (_, x) => { refs.push(x === 'RX' ? 'Remix' : x === 'CR' ? 'Cover' : GENRES[+x] || ''); return ''; }).trim();
+      return rest || refs.filter(Boolean).join(';');
+    }
     if (/^\d+$/.test(s)) return GENRES[+s] || '';
     return s;
   }
@@ -1260,8 +1263,8 @@ const Tags = (() => {
       if (!/^[A-Z0-9]{3,4}$/.test(id) || size <= 0) break;
       let d = b.subarray(p + hl, p + hl + size); p += hl + size;
       if (ver === 2) id = MAP3[id] || id;
-      if (ver === 4) { if (fl & 0x02) d = unsync(d); if (fl & 0x01) d = d.subarray(4); }
-      if (ver === 3 && (fl & 0xc0)) continue; // 壓縮／加密：略過
+      if (ver === 4) { if (fl & 0x0c) continue; if (fl & 0x40) d = d.subarray(1); if (fl & 0x02) d = unsync(d); if (fl & 0x01) d = d.subarray(4); } // 壓縮／加密：略過；群組編號多 1 byte
+      if (ver === 3) { if (fl & 0xc0) continue; if (fl & 0x20) d = d.subarray(1); }
       try { frame(id, d, t, ver); } catch {}
     }
   }
@@ -1377,6 +1380,7 @@ const Tags = (() => {
     if (rate) { // 最後一頁的 granule
       const n = Math.min(src.size, 65536), tail = await src.read(src.size - n, n);
       for (let i = tail.length - 27; i >= 0; i--) if (tail[i] === 0x4f && asc(tail, i, 4) === 'OggS') {
+        if (le32(tail, i + 10) === 0xffffffff) continue; // granule -1：這頁沒有結束的封包，往前找
         const g = le32(tail, i + 6) + le32(tail, i + 10) * 2 ** 32; if (g > 0) t.dur = (g - pre) / rate; break;
       }
     }
@@ -1476,7 +1480,7 @@ const Tags = (() => {
     let apeEnd = src.size;
     if (asc(end, 32, 3) === 'TAG') {
       apeEnd = src.size - 128;
-      const v1 = end.subarray(32); const s = (a, l) => clean(smart(v1.subarray(a, a + l)).replace(/\0.*$/s, ''));
+      const v1 = end.subarray(32); const s = (a, l) => { let b = v1.subarray(a, a + l); const z = b.indexOf(0); if (z >= 0) b = b.subarray(0, z); return clean(smart(b)); }; // 先切掉 NUL 後面的垃圾再解碼，Big5／GBK 才不會整串解錯
       t.title ||= s(3, 30); t.artist ||= s(33, 30); t.album ||= s(63, 30); t.year ||= year(s(93, 4));
       if (!v1[125] && v1[126]) t.track ||= v1[126]; if (!t.genre && v1[127] < GENRES.length) t.genre = GENRES[v1[127]];
     }
@@ -1510,6 +1514,9 @@ const Tags = (() => {
       const v1 = vb === 3, layer = 4 - lb, sr = [44100, 48000, 32000][si] / (v1 ? 1 : vb === 2 ? 2 : 4);
       const kbps = BR[v1 ? 1 : 2][v1 ? layer - 1 : layer === 1 ? 0 : 1][bi];
       const spf = layer === 1 ? 384 : layer === 2 || v1 ? 1152 : 576; const mono = (b[i + 3] >> 6) === 3;
+      const pad = (b[i + 2] >> 1) & 1, flen = layer === 1 ? ((12 * kbps * 1000 / sr) | 0) * 4 + pad * 4 : ((spf / 8 * kbps * 1000 / sr) | 0) + pad;
+      if (flen < 21) continue;
+      const j = i + flen; if (j + 1 < b.length && !(b[j] === 0xff && (b[j + 1] & 0xe0) === 0xe0)) continue; // 下一個 frame 也要對得上，避免把雜訊當成 MP3
       const side = v1 ? (mono ? 17 : 32) : (mono ? 9 : 17);
       const x = i + 4 + side; const tag = asc(b, x, 4);
       t.sr = sr; t.codec = layer === 3 ? 'MP3' : 'MP' + layer;
@@ -1563,6 +1570,9 @@ const Tags = (() => {
       else if (m4 === 'TTA1') { t.sr = le32(m, 10); const total = le32(m, 14); if (t.sr) t.dur = total / t.sr; t.codec = 'TTA'; }
       else if (m4 === 'MPCK' || asc(m, 0, 3) === 'MP+') t.codec = 'Musepack';
       else if (m4 === 'tBaK') t.codec = 'TAK';
+      else if (m[0] === 0x1a && m[1] === 0x45 && m[2] === 0xdf && m[3] === 0xa3) t.codec = 'Matroska';
+      else if (m4 === 'caff') t.codec = 'CAF';
+      else if (asc(m, 0, 5) === '#!AMR') t.codec = 'AMR';
       else await mp3(src, o, t);
     } catch (e) { /* 壞檔：盡量保留已讀到的 */ }
     try { await tail(src, t); } catch {}
@@ -1600,7 +1610,8 @@ const DB = (() => {
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     } catch (e) { rej(e); }
   });
-  const tx = async (s, mode, f) => { try { const d = await open(); return await new Promise((res, rej) => { const t = d.transaction(s, mode); const q = f(t.objectStore(s)); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); }); } catch { return undefined; } };
+  /* 空間不足等情況交易會 abort 而不是 error：兩個都要接住，不然 await 會永遠卡住 */
+  const tx = async (s, mode, f) => { try { const d = await open(); return await new Promise((res, rej) => { const t = d.transaction(s, mode); const q = f(t.objectStore(s)); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abort')); }); } catch { return undefined; } };
   return {
     get: (s, k) => tx(s, 'readonly', o => o.get(k)),
     put: (s, k, v) => tx(s, 'readwrite', o => o.put(v, k)),
@@ -1753,9 +1764,11 @@ const Lib = (() => {
   }
 
   /* ---------- 掃描 ---------- */
-  let scanning = false;
-  async function scan(root, iter, onProgress) {
-    if (scanning) return; scanning = true;
+  /* 掃描排隊：前一個還在掃（例如開啟時背景更新）就等它做完再掃，不能直接略過，不然新加的資料夾或第二個資料夾會沒掃到 */
+  let scanning = false, scanQ = Promise.resolve();
+  function scan(...a) { const p = scanQ.then(() => scan0(...a)); scanQ = p.catch(() => {}); return p; }
+  async function scan0(root, iter, onProgress, merge = false) {
+    scanning = true;
     try {
       const audio = [], images = [], playlists = [];
       for await (const e of iter) {
@@ -1770,7 +1783,7 @@ const Lib = (() => {
       // 資料夾圖片（cover.jpg 優先）
       images.sort((a, b) => (/^(cover|folder|front)/i.test(a.name) ? 0 : 1) - (/^(cover|folder|front)/i.test(b.name) ? 0 : 1));
       const dirImg = new Map(); for (const im of images) if (!dirImg.has(im.dir)) dirImg.set(im.dir, im);
-      const keep = new Map(L.tracks.filter(t => t.r !== root.id).map(t => [t.id, t]));
+      const keep = new Map(L.tracks.filter(t => merge || t.r !== root.id).map(t => [t.id, t])); // merge：零散檔案是累加，不取代同一個來源之前加的
       const out = []; let done = 0; const total = audio.length; const metaWrites = [];
       const work = async a => {
         const id = a.path; L.files.set(id, a.get);
@@ -1804,13 +1817,13 @@ const Lib = (() => {
   function importM3U(p, txt) {
     const byLower = new Map(L.tracks.map(t => [t.id.toLowerCase(), t.id]));
     const ids = [];
-    for (let line of txt.replace(/^﻿/, '').split(/\r?\n/)) {
+    for (let line of txt.replace(/^﻿/, '').split(/\r\n|\r|\n/)) {
       line = line.trim(); if (!line || line.startsWith('#')) continue;
       line = line.replace(/\\/g, '/').replace(/^file:\/\/\/?/i, ''); try { line = decodeURIComponent(line); } catch {}
       const parts = (p.dir + '/' + line).split('/'), st = [];
       for (const s of parts) { if (s === '..') st.pop(); else if (s && s !== '.') st.push(s); }
       let id = byLower.get(st.join('/').toLowerCase());
-      if (!id) { const tail = line.split('/').slice(-2).join('/').toLowerCase(); id = L.tracks.find(t => t.id.toLowerCase().endsWith(tail))?.id; }
+      if (!id) { const tail = '/' + line.split('/').slice(-2).join('/').toLowerCase(); id = L.tracks.find(t => ('/' + t.id.toLowerCase()).endsWith(tail))?.id; } // 從斜線切齊比對，避免 abc/x.mp3 配到 xabc/x.mp3
       if (id) ids.push(id);
     }
     if (!ids.length) return;
@@ -1822,7 +1835,7 @@ const Lib = (() => {
   function build(id, a, m, root) {
     const base = a.name.replace(/\.[^.]+$/, '');
     let title = m.title, artist = m.artist;
-    if (!title) { const mm = /^(?:\d+[\s.\-_]+)?(.+?)\s+-\s+(.+)$/.exec(base); if (mm && !artist) { artist = mm[1]; title = mm[2]; } else title = base.replace(/^\d+[\s.\-_]+/, ''); }
+    if (!title) { const mm = /^(?:\d+[\s.\-_]+)?(.+?)\s+-\s+(.+)$/.exec(base); if (mm && !artist && !/^\d+$/.test(mm[1])) { artist = mm[1]; title = mm[2]; } else title = mm && /^\d+$/.test(mm[1]) ? mm[2] : base.replace(/^\d+[\s.\-_]+/, ''); } // 「01 - 歌名」的 01 是曲號，不是歌手
     const dirName = a.dir.slice(a.dir.lastIndexOf('/') + 1);
     return { id, r: root.id, dir: a.dir, name: a.name, ext: a.ext, title, artist: artist || '', album: m.album || dirName, albumArtist: m.albumArtist || '', genre: m.genre || '', year: m.year, track: m.track, disc: m.disc, dur: m.dur, art: m.art, codec: m.codec, sr: m.sr, bits: m.bits, lyr: m.lyr, size: m.size, mtime: m.mtime };
   }
@@ -1888,19 +1901,22 @@ const Lib = (() => {
     const files = [...list]; if (!files.length) return;
     const groups = new Map();
     for (const f of files) { const p = f.webkitRelativePath || ('檔案/' + f.name); const top = p.split('/')[0]; (groups.get(top) || groups.set(top, []).get(top)).push({ path: p, get: async () => f }); }
-    for (const [name, items] of groups) { const r = addRoot(name, 'files'); await scan(r, (async function* () { yield* items; })(), onP); }
+    for (const [name, items] of groups) { const r = addRoot(name, 'files'); await scan(r, (async function* () { yield* items; })(), onP, files.every(f => !f.webkitRelativePath)); }
   }
   async function fromDrop(dt, onP) {
+    // DataTransferItem 只在 drop 事件當下有效：entry、file、handle 都要先同步拿出來，await 之後就讀不到了
     const items = [...dt.items].filter(i => i.kind === 'file');
+    const entries = items.map(i => i.webkitGetAsEntry?.() || null), files = items.map(i => i.getAsFile());
     const handles = await Promise.all(items.map(i => i.getAsFileSystemHandle?.().catch(() => null) ?? null));
-    const entries = items.map(i => i.webkitGetAsEntry?.());
+    const loose = [];
     for (let i = 0; i < items.length; i++) {
       const h = handles[i];
       if (h && h.kind === 'directory') { await fromHandle(h, onP); continue; }
       const e = entries[i];
       if (e?.isDirectory) { const r = addRoot(e.name, 'files'); await scan(r, walkEntry(e, ''), onP); continue; }
-      const f = items[i].getAsFile(); if (f) await fromFiles([f], onP);
+      if (files[i]) loose.push(files[i]);
     }
+    if (loose.length) await fromFiles(loose, onP); // 一次加完，不要一個檔案掃一次
   }
   async function removeRoot(id) {
     L.roots = L.roots.filter(r => r.id !== id);
@@ -2044,7 +2060,7 @@ const Player = (() => {
     try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); } catch { return; }
     mg = ctx.createGain(); pre = ctx.createGain(); vol = ctx.createGain(); sleepG = ctx.createGain(); analyser = ctx.createAnalyser(); analyser.fftSize = 256;
     filters = FREQ.map((f, i) => { const b = ctx.createBiquadFilter(); b.type = i === 0 ? 'lowshelf' : i === 9 ? 'highshelf' : 'peaking'; b.frequency.value = f; b.Q.value = 1.1; return b; });
-    for (const d of decks) { d.src = ctx.createMediaElementSource(d.el); d.g = ctx.createGain(); d.g.gain.value = d === decks[cur] ? 1 : 0; d.src.connect(d.g).connect(mg); }
+    for (const d of decks) { d.el.volume = 1; d.src = ctx.createMediaElementSource(d.el); d.g = ctx.createGain(); d.g.gain.value = d === decks[cur] ? 1 : 0; d.src.connect(d.g).connect(mg); }
     mg.connect(pre); let n = pre; for (const f of filters) { n.connect(f); n = f; } lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.14; limG = ctx.createGain(); limG.gain.value = 0.89;
     n.connect(lim).connect(limG).connect(vol).connect(sleepG).connect(analyser).connect(ctx.destination);
     applyEq(); applyVol(); applyTempo();
@@ -2118,7 +2134,7 @@ const Player = (() => {
       const bad = async () => {
         cleanup(); if (tried || d.t !== t) return rej(new Error('play'));
         tried = true; // 原生不行 → ffmpeg
-        try { const u = await decodeUrl(t, p.file || await Lib.file(t), progress); if (d.t !== t) return rej(new Error('stale')); d.url = u; d.temp = false; el.src = u; el.addEventListener('canplay', ok, { once: true }); el.addEventListener('error', () => rej(new Error('decode')), { once: true }); } catch (e) { rej(e); }
+        try { const u = await decodeUrl(t, p.file || await Lib.file(t), progress); if (p.temp) URL.revokeObjectURL(p.url); if (d.t !== t) return rej(new Error('stale')); d.url = u; d.temp = false; const fail = () => { el.removeEventListener('canplay', ok2); rej(new Error('decode')); }, ok2 = () => { el.removeEventListener('error', fail); ok(); }; el.src = u; el.addEventListener('canplay', ok2, { once: true }); el.addEventListener('error', fail, { once: true }); } catch (e) { rej(e); }
       };
       const cleanup = () => { el.removeEventListener('canplay', ok); el.removeEventListener('error', bad); };
       el.addEventListener('canplay', ok, { once: true }); el.addEventListener('error', bad, { once: true });
@@ -2150,7 +2166,8 @@ const Player = (() => {
   function cycleRepeat() { st.repeat = (st.repeat + 1) % 3; resetNext(); saveQ(); emit('mode'); }
   function playNext(ids) { st.queue.splice(st.qi + 1, 0, ...ids); if (st.orig) st.orig.push(...ids); if (st.qi < 0) return setQueue(ids); resetNext(); saveQ(); emit('queue'); }
   function enqueue(ids) { st.queue.push(...ids); if (st.orig) st.orig.push(...ids); if (st.qi < 0) return setQueue(ids); resetNext(); saveQ(); emit('queue'); }
-  function removeAt(i) { if (i === st.qi) return; st.queue.splice(i, 1); if (i < st.qi) st.qi--; resetNext(); saveQ(); emit('queue'); }
+  function removeAt(i) { if (i === st.qi) return; const [id] = st.queue.splice(i, 1); if (st.orig) { const k = st.orig.indexOf(id); if (k >= 0) st.orig.splice(k, 1); } // 隨機模式下也要從原順序拿掉，不然關掉隨機會跑回來
+    if (i < st.qi) st.qi--; resetNext(); saveQ(); emit('queue'); }
   function move(from, to) { const [x] = st.queue.splice(from, 1); st.queue.splice(to, 0, x); if (st.qi === from) st.qi = to; else if (from < st.qi && to >= st.qi) st.qi--; else if (from > st.qi && to <= st.qi) st.qi++; resetNext(); saveQ(); emit('queue'); }
   function clearQueue() { const id = st.queue[st.qi]; st.queue = id ? [id] : []; st.orig = null; st.qi = id ? 0 : -1; resetNext(); saveQ(); emit('queue'); }
   const saveQ = debounce(() => DB.put('kv', 'q', { queue: st.queue, orig: st.orig, qi: st.qi, shuffle: st.shuffle, repeat: st.repeat, pos: decks[cur].el.currentTime || 0 }), 400);
@@ -2187,9 +2204,9 @@ const Player = (() => {
     media(); saveQ();
   }
   function next(manual = true) { const n = nextIndex(manual); if (n < 0) { stop(); return; } if (manual && st.repeat === 2) return playAt((st.qi + 1) % st.queue.length); playAt(n); }
-  function prev() { const d = decks[cur]; if (d.el.currentTime > 3 || st.qi <= 0) { seek(0); if (!st.playing) toggle(); return; } playAt(st.qi - 1); }
+  function prev() { const d = decks[cur]; if (d.el.currentTime > 3 || (st.qi <= 0 && !(st.repeat === 1 && st.queue.length > 1))) { seek(0); if (!st.playing) toggle(); return; } playAt(st.qi > 0 ? st.qi - 1 : st.queue.length - 1); } // 全部重複時第一首往前＝最後一首
   function stop() { const d = decks[cur]; st.playing = false; d.el.pause(); emit('state'); media(); }
-  function seek(s) { const d = decks[cur]; if (!d.t) return; d.el.currentTime = clamp(s, 0, d.el.duration || 0); st.transitioning = false; if (decks[1 - cur].ready) decks[1 - cur].el.currentTime = 0; emit('time'); }
+  function seek(s) { const d = decks[cur]; if (!d.t || !isFinite(s)) return; d.el.currentTime = clamp(s, 0, d.el.duration || 0); st.transitioning = false; if (decks[1 - cur].ready) decks[1 - cur].el.currentTime = 0; emit('time'); msPos(); }
 
   /* ---------- 下一首預載、無縫與交叉淡入淡出 ---------- */
   let nextLoading = null;
@@ -2227,8 +2244,8 @@ const Player = (() => {
   for (const d of decks) {
     d.el.addEventListener('ended', () => {
       if (d !== decks[cur]) return;
-      if (st.stopAfter) { st.stopAfter = false; st.sleepAt = 0; st.playing = false; emit('state'); emit('sleep'); return; }
-      const ni = nextIndex(false); if (ni < 0) { st.playing = false; flush(); emit('state'); return; }
+      if (st.stopAfter) { st.stopAfter = false; st.sleepAt = 0; st.playing = false; flush(); emit('state'); emit('sleep'); media(); return; }
+      const ni = nextIndex(false); if (ni < 0) { st.playing = false; flush(); emit('state'); media(); return; }
       if (!st.transitioning) playAt(ni, { fade: false });
     });
     d.el.addEventListener('timeupdate', () => d === decks[cur] && emit('time'));
@@ -2238,7 +2255,7 @@ const Player = (() => {
   /* ---------- 睡眠定時 ---------- */
   let sleepTimer = 0;
   function sleepIn(min) {
-    clearInterval(sleepTimer); st.stopAfter = false; st.sleepAt = 0;
+    clearInterval(sleepTimer); st.stopAfter = false; st.sleepAt = 0; st._fading = false; // 淡出中取消再重設時，旗標沒清掉下一次就不會淡出
     if (ctx) { sleepG.gain.cancelScheduledValues(ctx.currentTime); sleepG.gain.setValueAtTime(1, ctx.currentTime); }
     if (min === 'end') { st.stopAfter = true; }
     else if (min > 0) {
@@ -2246,7 +2263,7 @@ const Player = (() => {
       sleepTimer = setInterval(() => {
         const left = st.sleepAt - Date.now();
         if (left <= 12000 && ctx && !st._fading) { st._fading = true; ramp(sleepG.gain, 0, Math.max(0.5, left / 1000)); }
-        if (left <= 0) { clearInterval(sleepTimer); st.sleepAt = 0; st._fading = false; decks[cur].el.pause(); st.playing = false; if (ctx) setTimeout(() => sleepG.gain.setValueAtTime(1, ctx.currentTime), 300); emit('state'); }
+        if (left <= 0) { clearInterval(sleepTimer); st.sleepAt = 0; st._fading = false; decks[cur].el.pause(); st.playing = false; if (ctx) setTimeout(() => { sleepG.gain.cancelScheduledValues(ctx.currentTime); sleepG.gain.setValueAtTime(1, ctx.currentTime); }, 300); emit('state'); media(); saveQ(); }
         emit('sleep');
       }, 1000);
     }
@@ -2260,6 +2277,13 @@ const Player = (() => {
     const art = await Lib.artUrl(t.art);
     try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album, artwork: art ? [{ src: art, sizes: '384x384' }] : [] }); } catch {}
     navigator.mediaSession.playbackState = st.playing ? 'playing' : 'paused';
+    msPos();
+  }
+  /* 系統媒體控制（鎖定畫面、耳機、工作列）上的進度條 */
+  function msPos() {
+    const el = decks[cur].el, d = el.duration;
+    if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState || !isFinite(d) || d <= 0) return;
+    try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: el.playbackRate || 1, position: clamp(el.currentTime || 0, 0, d) }); } catch {}
   }
   if ('mediaSession' in navigator) {
     const h = { play: () => !st.playing && toggle(), pause: () => st.playing && toggle(), previoustrack: prev, nexttrack: () => next(), seekto: e => seek(e.seekTime), seekbackward: () => seek(time() - 10), seekforward: () => seek(time() + 10) };
@@ -2271,7 +2295,7 @@ const Player = (() => {
   let restorePos = 0;
   async function restore() {
     const q = await DB.get('kv', 'q'); if (!q?.queue?.length) return;
-    st.queue = q.queue.filter(id => Lib.L.byId.has(id)); st.orig = q.orig; st.shuffle = q.shuffle; st.repeat = q.repeat || 0;
+    st.queue = q.queue.filter(id => Lib.L.byId.has(id)); st.orig = q.orig ? q.orig.filter(id => Lib.L.byId.has(id)) : null; st.shuffle = q.shuffle; st.repeat = q.repeat || 0; // 已經不在媒體庫的歌也要從原順序拿掉
     st.qi = Math.min(Math.max(0, st.queue.indexOf(q.queue[q.qi])), st.queue.length - 1); restorePos = q.pos || 0;
     emit('track'); emit('queue'); emit('mode');
   }
@@ -2296,7 +2320,7 @@ const Lyrics = (() => {
   function parse(text) {
     text = text.replace(/^﻿/, '');
     let offset = 0; const raw = [];
-    for (const line of text.split(/\r?\n/)) {
+    for (const line of text.split(/\r\n|\r|\n/)) {
       const om = /^\[offset:\s*([+-]?\d+)\]/i.exec(line); if (om) { offset = +om[1] / 1000; continue; }
       const tags = []; let rest = line, m;
       while ((m = /^\s*\[(\d+:\d+(?:[.:]\d+)?)\]/.exec(rest))) { tags.push(T(m[1])); rest = rest.slice(m[0].length); }
@@ -2306,10 +2330,10 @@ const Lyrics = (() => {
       if (/<\d+:\d+(?:[.:]\d+)?>/.test(rest)) {
         words = []; const re = /<(\d+:\d+(?:[.:]\d+)?)>([^<]*)/g; let w;
         const lead = rest.split('<')[0]; if (lead.trim()) words.push({ t: tags[0], s: lead });
-        while ((w = re.exec(rest))) if (w[2]) words.push({ t: T(w[1]), s: w[2] });
+        while ((w = re.exec(rest))) { if (w[2]) words.push({ t: T(w[1]), s: w[2] }); else if (words.length) words[words.length - 1].end = T(w[1]); } // 行尾單獨的 <時間> 是最後一個字的結束時間
         rest = words.map(x => x.s).join('');
       }
-      for (const t of tags) raw.push({ t: t - offset, s: rest.trim(), words: words && words.map(x => ({ ...x, t: x.t - offset })) });
+      for (const t of tags) raw.push({ t: t - offset, s: rest.trim(), words: words && words.map(x => ({ ...x, t: x.t - offset, end: x.end != null ? x.end - offset : undefined })) });
     }
     if (!raw.length) return null;
     raw.sort((a, b) => a.t - b.t);
@@ -2321,7 +2345,7 @@ const Lyrics = (() => {
     }
     for (let i = 0; i < lines.length; i++) {
       const L = lines[i], e = lines[i + 1]?.t ?? L.t + 6; L.e = e;
-      if (L.words) L.words.forEach((w, k) => w.e = L.words[k + 1]?.t ?? e);
+      if (L.words) L.words.forEach((w, k) => w.e = L.words[k + 1]?.t ?? w.end ?? e);
       if (!L.s) L.gap = true;
     }
     if (lines[0].t > 5) lines.unshift({ t: 0, e: lines[0].t, s: '', gap: true });
@@ -2397,7 +2421,7 @@ const UI = (() => {
     if (host._refresh) { host._refresh(); return host; }
     let a = -1, b = -1, raf = 0;
     const draw = () => {
-      raf = 0; if (!host.isConnected) return;
+      raf = 0; if (!host.isConnected || host._lock) return; // 拖曳排序中不重畫，不然被拖的那列會被換掉
       if (document.body.classList.contains('nowup') && !host.closest('#now')) { a = -1; listsDirty = true; return; }
       const top = host.getBoundingClientRect().top - scroller.getBoundingClientRect().top, vh = scroller.clientHeight;
       const s = Math.max(0, Math.floor(-top / rowH) - 6), e = Math.min(host._ids.length, Math.ceil((vh - top) / rowH) + 6);
@@ -2420,8 +2444,8 @@ const UI = (() => {
 <span class="du">${t.dur ? fmt(t.dur) : ''}</span>${o.rm ? `<button class="ib" data-rm title="移除"><span class="i">close</span></button>` : `<button class="ib" data-more title="更多"><span class="i">more_vert</span></button>`}</div>`;
   }
   function songList(ids, o = {}) {
-    const host = document.createElement('div'); host.dataset.list = '1'; host._opts = o;
-    requestAnimationFrame(() => vlist(host, ids, (id, i, top) => songRow(id, i, top, o)));
+    const host = document.createElement('div'); host.dataset.list = '1'; host._opts = o; const signal = viewAC.signal; // 建立當下的頁面：下一幀才掛監聽時頁面可能已經換了
+    requestAnimationFrame(() => { if (!signal.aborted) vlist(host, ids, (id, i, top) => songRow(id, i, top, o), { signal }); });
     host._ids = ids; return host;
   }
   let listsDirty = false; // 播放頁蓋住整個畫面時，後面的清單不重畫，關掉時再補
@@ -2681,7 +2705,7 @@ const UI = (() => {
     const ev = hist.filter(e => e[0] >= from);
     const dur = s => { const m = Math.round(s / 60), hh = Math.floor(m / 60); return hh ? `${hh} 小時 ${m % 60} 分` : `${m} 分`; };
     const dk = ts => { const d = new Date(ts); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
-    const days = new Set(hist.map(e => dk(e[0]))); let streak = 0; for (let t = now; days.has(dk(t)); t -= day) streak++;
+    const days = new Set(hist.map(e => dk(e[0]))); let streak = 0; for (let t = days.has(dk(now)) ? now : now - day; days.has(dk(t)); t -= day) streak++; // 今天還沒聽不算斷
     const chipsH = `<div class="hchips">${[['7', '7 天'], ['30', '30 天'], ['year', '今年'], ['all', '全部']].map(([k, n]) => `<button class="chip${statP === k ? ' on' : ''}" data-sp="${k}">${n}</button>`).join('')}</div>`;
     if (!hist.length) { view.innerHTML = head('聽歌記錄', null) + `<div class="empty"><div class="hint">開始聽歌後，這裡會出現你的聆聽時間、最常聽的歌曲與歌手。</div></div>`; return; }
     // 圖表：7／30 天按日，今年／全部按月
@@ -2868,10 +2892,11 @@ const UI = (() => {
     dragSort(e, g.closest('.row'), host, (from, to) => { const p = Lists.get(pid); const ids = p.ids.filter(id => L.byId.has(id)); const [x] = ids.splice(from, 1); ids.splice(to, 0, x); p.ids = ids; Lists.saveAll(); render(); });
   });
   function dragSort(e, row, host, done, scroller = main) {
-    e.preventDefault(); const from = +row.dataset.i, y0 = e.clientY, st0 = scroller.scrollTop; row.classList.add('drag'); row.style.zIndex = 3; row.style.transition = 'none';
+    if (e.button > 0) return;
+    e.preventDefault(); const from = +row.dataset.i, y0 = e.clientY, st0 = scroller.scrollTop; row.classList.add('drag'); row.style.zIndex = 3; row.style.transition = 'none'; host._lock = true;
     const mv = ev => { const dy = ev.clientY - y0 + scroller.scrollTop - st0; row.style.transform = `translateY(${dy}px) scale(1.02)`; const r = scroller.getBoundingClientRect(); if (ev.clientY < r.top + 60) scroller.scrollTop -= 8; if (ev.clientY > r.bottom - 60) scroller.scrollTop += 8; };
-    const up = ev => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); const dy = ev.clientY - y0 + scroller.scrollTop - st0; const to = clamp(from + Math.round(dy / 64), 0, host._ids.length - 1); row.style.transform = ''; row.classList.remove('drag'); if (to !== from) done(from, to); };
-    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+    const up = ev => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); host._lock = false; const dy = ev.type === 'pointercancel' ? 0 : ev.clientY - y0 + scroller.scrollTop - st0; const to = clamp(from + Math.round(dy / 64), 0, host._ids.length - 1); row.style.transform = ''; row.style.zIndex = ''; row.style.transition = ''; row.classList.remove('drag'); if (to !== from) done(from, to); else host._refresh?.(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
 
   /* ---------- 右鍵選單 ---------- */
@@ -2882,7 +2907,7 @@ const UI = (() => {
       ['queue_play_next', '下一首播放', () => { Player.playNext(ids); snack('將在下一首播放'); }],
       ['add_to_queue', '加入佇列', () => { Player.enqueue(ids); snack('已加入佇列'); }],
       ['playlist_add', '加入播放清單', () => sheetPick(ids)],
-      ['thumb_up', Lists.isFav(t.id) ? '收回讚' : '讚', () => { Lists.toggleFav(t.id); updateHeart(); }],
+      ['thumb_up', Lists.isFav(t.id) ? '收回讚' : '讚', () => { Lists.toggleFav(t.id); updateHeart(); if (route === 'pl-fav' && !now.classList.contains('open')) render(); }],
       ['album', '前往專輯', () => { closeNow(); go(t.ak); }],
       ['artist', '前往歌手', () => { closeNow(); go(artistOf(t.artist)); }],
       ['folder', '前往資料夾', () => { closeNow(); go('fo-' + fnv(t.dir)); }],
@@ -2916,9 +2941,9 @@ const UI = (() => {
     const pls = Lists.all().filter(p => !p.m3u);
     const b = openSheet('加入播放清單', `<div style="display:flex;gap:8px;margin:4px 4px 12px"><input class="field" id="npName" placeholder="新的播放清單" maxlength="80"><button class="ib on" id="npGo" title="建立"><span class="i">add</span></button></div>` +
       `<button class="mi" data-p="__fav"><span class="i fill" style="color:var(--primary)">thumb_up</span>按讚的歌曲</button>` + pls.map(p => `<button class="mi" data-p="${p.id}"><span class="i">queue_music</span>${esc(p.name)}<span class="r">${p.ids.length}</span></button>`).join(''));
-    const make = () => { const n = $('#npName').value.trim(); if (!n) return $('#npName').focus(); const p = Lists.create(n, ids); closeSheet(); snack(`已加入「${n}」`, '查看', () => go('pl-' + p.id)); if (route === 'playlists') render(); };
+    const make = () => { const n = $('#npName').value.trim(); if (!n) return $('#npName').focus(); const p = Lists.create(n, ids); closeSheet(); snack(`已加入「${n}」`, '查看', () => go('pl-' + p.id)); if (route === 'playlists') render(); else renderRail(); };
     $('#npGo').onclick = make; $('#npName').onkeydown = e => e.key === 'Enter' && make();
-    b.addEventListener('click', e => { const x = e.target.closest('[data-p]'); if (!x) return; if (x.dataset.p === '__fav') { ids.forEach(id => Lists.isFav(id) || Lists.toggleFav(id)); updateHeart(); snack('已按讚'); } else { Lists.add(x.dataset.p, ids); snack(`已加入「${Lists.get(x.dataset.p).name}」`); } closeSheet(); });
+    b.addEventListener('click', e => { const x = e.target.closest('[data-p]'); if (!x) return; if (x.dataset.p === '__fav') { ids.forEach(id => Lists.isFav(id) || Lists.toggleFav(id)); updateHeart(); snack('已按讚'); } else { Lists.add(x.dataset.p, ids); snack(`已加入「${Lists.get(x.dataset.p).name}」`); } closeSheet(); if (route === 'pl-' + x.dataset.p || route === 'pl-fav') render(); else renderRail(); });
   }
   function sheetNewPl() {
     openSheet('新增播放清單', `<div style="display:flex;gap:8px;margin:4px"><input class="field" id="npName" placeholder="名稱" maxlength="80"><button class="ib on" id="npGo" title="建立"><span class="i">check</span></button></div>`);
@@ -2978,12 +3003,13 @@ ${Player.FREQ.map((f, i) => `<g class="eqk" data-i="${i}" opacity="${on}"><line 
     };
     requestAnimationFrame(draw); new ResizeObserver(draw).observe(box);
     box.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
       const W = box.clientWidth, H = box.clientHeight, pad = 22, mid = H / 2 - 8, sc = (mid - pad) / 12; const r = box.getBoundingClientRect();
       const x = e.clientX - r.left; let i = 0, best = 1e9; Player.FREQ.forEach((f, k) => { const d = Math.abs(14 + fx(f) * (W - 28) - x); if (d < best) { best = d; i = k; } });
       if (!S.eqOn) { S.eqOn = true; $('#eqSw').classList.add('on'); }
       box.setPointerCapture(e.pointerId);
       const set = ev => { S.eq[i] = clamp(Math.round((mid - (ev.clientY - r.top)) / sc * 2) / 2, -12, 12); S.preset = 'custom'; $$('#eqp .chip').forEach(c => c.classList.remove('on')); Player.applyEq(); Player.saveSet(); draw(); };
-      set(e); box.onpointermove = set; box.onpointerup = () => { box.onpointermove = null; };
+      set(e); box.onpointermove = set; box.onpointerup = box.onpointercancel = () => { box.onpointermove = box.onpointerup = box.onpointercancel = null; };
     });
     $('#eqp').onclick = e => { const c = e.target.closest('[data-p]'); if (!c) return; S.preset = c.dataset.p; S.eq = [...PRESETS[c.dataset.p][1]]; S.eqOn = true; $('#eqSw').classList.add('on'); $$('#eqp .chip').forEach(x => x.classList.toggle('on', x === c)); Player.applyEq(); Player.saveSet(); draw(); };
     $('#eqSw').onclick = e => { S.eqOn = !S.eqOn; e.currentTarget.classList.toggle('on', S.eqOn); e.currentTarget.setAttribute('aria-checked', S.eqOn); Player.applyEq(); Player.saveSet(); draw(); syncEqBtn(); };
@@ -3143,6 +3169,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
     const upd = () => { if (!el.classList.contains('drag')) el.style.setProperty('--v', clamp(get(), 0, 1)); };
     el._upd = upd; upd();
     el.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
       el.setPointerCapture(e.pointerId); el.classList.add('drag');
       const at = ev => { const r = el.getBoundingClientRect(); const v = clamp((ev.clientX - r.left) / r.width, 0, 1); el.style.setProperty('--v', v); if (tp && tip) tp.textContent = tip(v); input?.(v); return v; };
       let v = at(e);
@@ -3163,7 +3190,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
   { // 迷你播放器：點一下展開、左右滑動切歌
     const m = $('#mini'); let x0 = null, dx = 0;
     const parts = () => [m.querySelector('.tx'), m.querySelector('.art')];
-    m.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; x0 = e.clientX; dx = 0; m.setPointerCapture(e.pointerId); });
+    m.addEventListener('pointerdown', e => { if (e.button > 0 || e.target.closest('button')) return; x0 = e.clientX; dx = 0; m.setPointerCapture(e.pointerId); });
     m.addEventListener('pointermove', e => { if (x0 == null) return; dx = e.clientX - x0; for (const p of parts()) { p.style.transition = 'none'; p.style.transform = `translateX(${dx * 0.6}px)`; p.style.opacity = 1 - Math.min(0.7, Math.abs(dx) / 200); } });
     const end = () => { if (x0 == null) return; x0 = null; for (const p of parts()) { p.style.transition = 'transform .5s var(--spring),opacity .2s'; p.style.transform = ''; p.style.opacity = ''; }
       if (Math.abs(dx) < 8) return openNow(); if (dx < -56) Player.next(); else if (dx > 56) goPrev(); };
@@ -3217,9 +3244,11 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
   // 波浪進度條
   const wave = $('#nSeek'); let amp = 0, phase = 0, wSeek = null;
   wave.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
     wave.setPointerCapture(e.pointerId);
     const at = ev => { const r = wave.getBoundingClientRect(); wSeek = clamp((ev.clientX - r.left) / r.width, 0, 1); };
-    at(e); wave.onpointermove = at; wave.onpointerup = () => { wave.onpointermove = wave.onpointerup = null; Player.seek(wSeek * Player.duration()); wSeek = null; };
+    at(e); wave.onpointermove = at; wave.onpointerup = () => { wave.onpointermove = wave.onpointerup = wave.onpointercancel = null; Player.seek(wSeek * Player.duration()); wSeek = null; };
+    wave.onpointercancel = () => { wave.onpointermove = wave.onpointerup = wave.onpointercancel = null; wSeek = null; }; // 觸控被系統取消時要放開，不然進度會卡在手指的位置
   });
   let wW = 0, wX = -1, wCur = '', wPx = '', wLvl = 0, wT0 = 0, wPh1 = 0, wPh2 = 0;
   new ResizeObserver(() => { wW = wave.clientWidth; wX = -1; }).observe(wave);
@@ -3247,8 +3276,6 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
     wPath.setAttribute('d', d);
     const px = x.toFixed(1) + 'px'; if (px !== wPx) wave.style.setProperty('--x', wPx = px);
     const cur = fmt(p * Player.duration()); if (cur !== wCur) $('#nCur').textContent = wCur = cur;
-    return;
-    $('#nCur').textContent = fmt(p * Player.duration());
   }
 
   // 每格更新
@@ -3434,10 +3461,14 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
       L.classList.toggle('on', k === lyrIdx); L.classList.toggle('past', k < lyrIdx);
     }
   }
+  /* 逐字歌詞：換行（含往回拖）時把其他行的字填滿或清空，不然往回跳的時候後面的行還是亮的 */
+  function resetWords(i) {
+    lyr.synced.forEach((L, k) => { if (!L.words || k === i) return; const el = lyrIn.children[k]; if (!el) return; const v = k < i ? 1 : 0; for (const w of el.querySelectorAll('.w')) w.style.setProperty('--p', v); });
+  }
   function tickLyr(t) {
     if (!lyr?.synced) return;
     const i = findLine(t);
-    if (i !== lyrIdx) { lyrIdx = i; if (Date.now() >= manualUntil) manualOff = 0; layoutLyr(false); }
+    if (i !== lyrIdx) { lyrIdx = i; if (Date.now() >= manualUntil) manualOff = 0; layoutLyr(false); resetWords(i); }
     const L = lyr.synced[i]; const el = lyrIn.children[i];
     if (L?.words && el) { const ws = el.querySelectorAll('.w'); L.words.forEach((w, k) => ws[k]?.style.setProperty('--p', clamp((t - w.t) / Math.max(0.05, w.e - w.t), 0, 1))); }
   }
@@ -3488,7 +3519,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
       for (const cd of cards) cd.animate(ps.map(p => { const r = coverCalc(cd._o + p, W, fx); return r.clip ? { transform: r.tf, opacity: r.op, clipPath: r.clip } : { transform: r.tf, opacity: r.op }; }), { duration: (ps.length - 1) * 1000 / 30, easing: 'linear' });
     }
     let x0 = null, dx = 0, t0 = 0;
-    el.addEventListener('pointerdown', e => { for (const cd of cards) cd.getAnimations().forEach(a => a.cancel()); x0 = e.clientX; dx = 0; t0 = performance.now(); el.setPointerCapture(e.pointerId); el.classList.add('drag'); sides(); });
+    el.addEventListener('pointerdown', e => { if (e.button > 0) return; for (const cd of cards) cd.getAnimations().forEach(a => a.cancel()); x0 = e.clientX; dx = 0; t0 = performance.now(); el.setPointerCapture(e.pointerId); el.classList.add('drag'); sides(); });
     el.addEventListener('pointermove', e => { if (x0 == null) return; dx = e.clientX - x0; const [p, n] = nb(); let v = dx / (el.clientWidth + 36); if ((v > 0 && !p) || (v < 0 && !n)) v *= 0.25; sp.to(v, true); });
     const end = () => {
       if (x0 == null) return; x0 = null; el.classList.remove('drag');
@@ -3643,7 +3674,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; document.documentElement.classList.add('can-install'); });
   addEventListener('appinstalled', () => { instEv = null; document.documentElement.classList.remove('can-install'); snack('已安裝 Noah Music'); });
   document.addEventListener('click', e => { if (e.target.closest('#instBtn') && instEv) instEv.prompt(); });
-  if ('launchQueue' in window) launchQueue.setConsumer(async p => { const f = await Promise.all((p.files || []).map(x => x.getFile())); if (f.length) runScan(q => Lib.fromFiles(f, q)); });
+  if ('launchQueue' in window) launchQueue.setConsumer(async p => { const f = await Promise.all((p.files || []).map(x => x.getFile())); if (!f.length) return; await runScan(q => Lib.fromFiles(f, q)); const ids = f.map(x => '檔案/' + x.name).filter(id => L.byId.has(id)); if (ids.length) Player.setQueue(ids, 0, { shuffle: false }); }); // 從系統「用 Noah Music 開啟」就直接播
   { const mt = document.querySelector('meta[name=theme-color]'), R = document.documentElement;
     const sync = debounce(() => { const c = getComputedStyle(R).getPropertyValue('--surface').trim(); if (!c || !mt) return; try { const x = new OffscreenCanvas(1, 1).getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); const [r, g, b] = x.getImageData(0, 0, 1, 1).data; mt.content = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join(''); } catch { mt.content = c; } }, 120);
     new MutationObserver(sync).observe(R, { attributes: true, attributeFilter: ['style', 'data-theme', 'class'] }); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync); sync(); }
@@ -3664,7 +3695,7 @@ ${L.roots.map(r => { const n = L.tracks.filter(t => t.r === r.id).length; const 
 
   /* ---------- 鍵盤 ---------- */
   addEventListener('keydown', e => {
-    if (e.key === 'Escape') { if (ctx.classList.contains('on')) return ctx.classList.remove('on'); if (sheet.classList.contains('on')) return closeSheet(); if (now.classList.contains('open')) return closeNow(); if (document.activeElement === q) { q.value = ''; render(); q.blur(); } return; }
+    if (e.key === 'Escape') { if (ctx.classList.contains('on')) return ctx.classList.remove('on'); if (sheet.classList.contains('on')) return closeSheet(); if (now.classList.contains('open')) return closeNow(); if (document.activeElement === q) { clearSearch(); render(); q.blur(); } return; }
     if (e.target.closest('input,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (k === ' ') { if (e.target.closest('button,.row,.card')) return; e.preventDefault(); Player.toggle(); }

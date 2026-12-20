@@ -1,6 +1,6 @@
 /* ---------- 標籤解析：ID3v1/v2、FLAC、Ogg(Vorbis/Opus)、MP4/M4A、ASF/WMA、APEv2、WAV、AIFF、DSF、WavPack ---------- */
 const Tags = (() => {
-  const GENRES = ['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal','New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska','Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion','Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','AlternRock','Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic','Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy','Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave','Psychadelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro','Musical','Rock & Roll','Hard Rock'];
+  const GENRES = ['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal','New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska','Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion','Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','AlternRock','Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic','Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy','Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave','Psychadelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro','Musical','Rock & Roll','Hard Rock','Folk','Folk-Rock','National Folk','Swing','Fast Fusion','Bebop','Latin','Revival','Celtic','Bluegrass','Avantgarde','Gothic Rock','Progressive Rock','Psychedelic Rock','Symphonic Rock','Slow Rock','Big Band','Chorus','Easy Listening','Acoustic','Humour','Speech','Chanson','Opera','Chamber Music','Sonata','Symphony','Booty Bass','Primus','Porn Groove','Satire','Slow Jam','Club','Tango','Samba','Folklore','Ballad','Power Ballad','Rhythmic Soul','Freestyle','Duet','Punk Rock','Drum Solo','A Cappella','Euro-House','Dance Hall','Goa','Drum & Bass','Club-House','Hardcore','Terror','Indie','BritPop','Afro-Punk','Polsk Punk','Beat','Christian Gangsta Rap','Heavy Metal','Black Metal','Crossover','Contemporary Christian','Christian Rock','Merengue','Salsa','Thrash Metal','Anime','JPop','Synthpop'];
   const td = (l, f) => { try { return new TextDecoder(l, f ? { fatal: true } : undefined); } catch { return null; } };
   const U8 = td('utf-8'), U8F = td('utf-8', 1), B5 = td('big5', 1), GBK = td('gbk', 1), L1 = td('latin1'), U16LE = td('utf-16le'), U16BE = td('utf-16be');
   /* 舊 MP3 常把中文用 Big5／GBK 塞在 latin1 欄位：依序嘗試 */
@@ -20,7 +20,10 @@ const Tags = (() => {
   const year = s => { const m = /(\d{4})/.exec(s || ''); return m ? +m[1] : 0; };
   function genre(s) {
     s = clean(s); if (!s) return '';
-    const m = /^\((\d+)\)(.*)$/.exec(s); if (m) return m[2].trim() || GENRES[+m[1]] || '';
+    if (/^\((\d+|RX|CR)\)/.test(s)) { // ID3v2.3：(17)(18)Text，後面的文字優先，否則把每個編號都換成名稱
+      const refs = []; const rest = s.replace(/\((\d+|RX|CR)\)/g, (_, x) => { refs.push(x === 'RX' ? 'Remix' : x === 'CR' ? 'Cover' : GENRES[+x] || ''); return ''; }).trim();
+      return rest || refs.filter(Boolean).join(';');
+    }
     if (/^\d+$/.test(s)) return GENRES[+s] || '';
     return s;
   }
@@ -54,8 +57,8 @@ const Tags = (() => {
       if (!/^[A-Z0-9]{3,4}$/.test(id) || size <= 0) break;
       let d = b.subarray(p + hl, p + hl + size); p += hl + size;
       if (ver === 2) id = MAP3[id] || id;
-      if (ver === 4) { if (fl & 0x02) d = unsync(d); if (fl & 0x01) d = d.subarray(4); }
-      if (ver === 3 && (fl & 0xc0)) continue; // 壓縮／加密：略過
+      if (ver === 4) { if (fl & 0x0c) continue; if (fl & 0x40) d = d.subarray(1); if (fl & 0x02) d = unsync(d); if (fl & 0x01) d = d.subarray(4); } // 壓縮／加密：略過；群組編號多 1 byte
+      if (ver === 3) { if (fl & 0xc0) continue; if (fl & 0x20) d = d.subarray(1); }
       try { frame(id, d, t, ver); } catch {}
     }
   }
@@ -171,6 +174,7 @@ const Tags = (() => {
     if (rate) { // 最後一頁的 granule
       const n = Math.min(src.size, 65536), tail = await src.read(src.size - n, n);
       for (let i = tail.length - 27; i >= 0; i--) if (tail[i] === 0x4f && asc(tail, i, 4) === 'OggS') {
+        if (le32(tail, i + 10) === 0xffffffff) continue; // granule -1：這頁沒有結束的封包，往前找
         const g = le32(tail, i + 6) + le32(tail, i + 10) * 2 ** 32; if (g > 0) t.dur = (g - pre) / rate; break;
       }
     }
@@ -270,7 +274,7 @@ const Tags = (() => {
     let apeEnd = src.size;
     if (asc(end, 32, 3) === 'TAG') {
       apeEnd = src.size - 128;
-      const v1 = end.subarray(32); const s = (a, l) => clean(smart(v1.subarray(a, a + l)).replace(/\0.*$/s, ''));
+      const v1 = end.subarray(32); const s = (a, l) => { let b = v1.subarray(a, a + l); const z = b.indexOf(0); if (z >= 0) b = b.subarray(0, z); return clean(smart(b)); }; // 先切掉 NUL 後面的垃圾再解碼，Big5／GBK 才不會整串解錯
       t.title ||= s(3, 30); t.artist ||= s(33, 30); t.album ||= s(63, 30); t.year ||= year(s(93, 4));
       if (!v1[125] && v1[126]) t.track ||= v1[126]; if (!t.genre && v1[127] < GENRES.length) t.genre = GENRES[v1[127]];
     }
@@ -304,6 +308,9 @@ const Tags = (() => {
       const v1 = vb === 3, layer = 4 - lb, sr = [44100, 48000, 32000][si] / (v1 ? 1 : vb === 2 ? 2 : 4);
       const kbps = BR[v1 ? 1 : 2][v1 ? layer - 1 : layer === 1 ? 0 : 1][bi];
       const spf = layer === 1 ? 384 : layer === 2 || v1 ? 1152 : 576; const mono = (b[i + 3] >> 6) === 3;
+      const pad = (b[i + 2] >> 1) & 1, flen = layer === 1 ? ((12 * kbps * 1000 / sr) | 0) * 4 + pad * 4 : ((spf / 8 * kbps * 1000 / sr) | 0) + pad;
+      if (flen < 21) continue;
+      const j = i + flen; if (j + 1 < b.length && !(b[j] === 0xff && (b[j + 1] & 0xe0) === 0xe0)) continue; // 下一個 frame 也要對得上，避免把雜訊當成 MP3
       const side = v1 ? (mono ? 17 : 32) : (mono ? 9 : 17);
       const x = i + 4 + side; const tag = asc(b, x, 4);
       t.sr = sr; t.codec = layer === 3 ? 'MP3' : 'MP' + layer;
@@ -357,6 +364,9 @@ const Tags = (() => {
       else if (m4 === 'TTA1') { t.sr = le32(m, 10); const total = le32(m, 14); if (t.sr) t.dur = total / t.sr; t.codec = 'TTA'; }
       else if (m4 === 'MPCK' || asc(m, 0, 3) === 'MP+') t.codec = 'Musepack';
       else if (m4 === 'tBaK') t.codec = 'TAK';
+      else if (m[0] === 0x1a && m[1] === 0x45 && m[2] === 0xdf && m[3] === 0xa3) t.codec = 'Matroska';
+      else if (m4 === 'caff') t.codec = 'CAF';
+      else if (asc(m, 0, 5) === '#!AMR') t.codec = 'AMR';
       else await mp3(src, o, t);
     } catch (e) { /* 壞檔：盡量保留已讀到的 */ }
     try { await tail(src, t); } catch {}

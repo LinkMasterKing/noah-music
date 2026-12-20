@@ -22,7 +22,8 @@ const DB = (() => {
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     } catch (e) { rej(e); }
   });
-  const tx = async (s, mode, f) => { try { const d = await open(); return await new Promise((res, rej) => { const t = d.transaction(s, mode); const q = f(t.objectStore(s)); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); }); } catch { return undefined; } };
+  /* 空間不足等情況交易會 abort 而不是 error：兩個都要接住，不然 await 會永遠卡住 */
+  const tx = async (s, mode, f) => { try { const d = await open(); return await new Promise((res, rej) => { const t = d.transaction(s, mode); const q = f(t.objectStore(s)); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abort')); }); } catch { return undefined; } };
   return {
     get: (s, k) => tx(s, 'readonly', o => o.get(k)),
     put: (s, k, v) => tx(s, 'readwrite', o => o.put(v, k)),

@@ -51,9 +51,11 @@ const Lib = (() => {
   }
 
   /* ---------- 掃描 ---------- */
-  let scanning = false;
-  async function scan(root, iter, onProgress) {
-    if (scanning) return; scanning = true;
+  /* 掃描排隊：前一個還在掃（例如開啟時背景更新）就等它做完再掃，不能直接略過，不然新加的資料夾或第二個資料夾會沒掃到 */
+  let scanning = false, scanQ = Promise.resolve();
+  function scan(...a) { const p = scanQ.then(() => scan0(...a)); scanQ = p.catch(() => {}); return p; }
+  async function scan0(root, iter, onProgress, merge = false) {
+    scanning = true;
     try {
       const audio = [], images = [], playlists = [];
       for await (const e of iter) {
@@ -68,7 +70,7 @@ const Lib = (() => {
       // 資料夾圖片（cover.jpg 優先）
       images.sort((a, b) => (/^(cover|folder|front)/i.test(a.name) ? 0 : 1) - (/^(cover|folder|front)/i.test(b.name) ? 0 : 1));
       const dirImg = new Map(); for (const im of images) if (!dirImg.has(im.dir)) dirImg.set(im.dir, im);
-      const keep = new Map(L.tracks.filter(t => t.r !== root.id).map(t => [t.id, t]));
+      const keep = new Map(L.tracks.filter(t => merge || t.r !== root.id).map(t => [t.id, t])); // merge：零散檔案是累加，不取代同一個來源之前加的
       const out = []; let done = 0; const total = audio.length; const metaWrites = [];
       const work = async a => {
         const id = a.path; L.files.set(id, a.get);
@@ -102,13 +104,13 @@ const Lib = (() => {
   function importM3U(p, txt) {
     const byLower = new Map(L.tracks.map(t => [t.id.toLowerCase(), t.id]));
     const ids = [];
-    for (let line of txt.replace(/^﻿/, '').split(/\r?\n/)) {
+    for (let line of txt.replace(/^﻿/, '').split(/\r\n|\r|\n/)) {
       line = line.trim(); if (!line || line.startsWith('#')) continue;
       line = line.replace(/\\/g, '/').replace(/^file:\/\/\/?/i, ''); try { line = decodeURIComponent(line); } catch {}
       const parts = (p.dir + '/' + line).split('/'), st = [];
       for (const s of parts) { if (s === '..') st.pop(); else if (s && s !== '.') st.push(s); }
       let id = byLower.get(st.join('/').toLowerCase());
-      if (!id) { const tail = line.split('/').slice(-2).join('/').toLowerCase(); id = L.tracks.find(t => t.id.toLowerCase().endsWith(tail))?.id; }
+      if (!id) { const tail = '/' + line.split('/').slice(-2).join('/').toLowerCase(); id = L.tracks.find(t => ('/' + t.id.toLowerCase()).endsWith(tail))?.id; } // 從斜線切齊比對，避免 abc/x.mp3 配到 xabc/x.mp3
       if (id) ids.push(id);
     }
     if (!ids.length) return;
@@ -120,7 +122,7 @@ const Lib = (() => {
   function build(id, a, m, root) {
     const base = a.name.replace(/\.[^.]+$/, '');
     let title = m.title, artist = m.artist;
-    if (!title) { const mm = /^(?:\d+[\s.\-_]+)?(.+?)\s+-\s+(.+)$/.exec(base); if (mm && !artist) { artist = mm[1]; title = mm[2]; } else title = base.replace(/^\d+[\s.\-_]+/, ''); }
+    if (!title) { const mm = /^(?:\d+[\s.\-_]+)?(.+?)\s+-\s+(.+)$/.exec(base); if (mm && !artist && !/^\d+$/.test(mm[1])) { artist = mm[1]; title = mm[2]; } else title = mm && /^\d+$/.test(mm[1]) ? mm[2] : base.replace(/^\d+[\s.\-_]+/, ''); } // 「01 - 歌名」的 01 是曲號，不是歌手
     const dirName = a.dir.slice(a.dir.lastIndexOf('/') + 1);
     return { id, r: root.id, dir: a.dir, name: a.name, ext: a.ext, title, artist: artist || '', album: m.album || dirName, albumArtist: m.albumArtist || '', genre: m.genre || '', year: m.year, track: m.track, disc: m.disc, dur: m.dur, art: m.art, codec: m.codec, sr: m.sr, bits: m.bits, lyr: m.lyr, size: m.size, mtime: m.mtime };
   }
@@ -186,19 +188,22 @@ const Lib = (() => {
     const files = [...list]; if (!files.length) return;
     const groups = new Map();
     for (const f of files) { const p = f.webkitRelativePath || ('檔案/' + f.name); const top = p.split('/')[0]; (groups.get(top) || groups.set(top, []).get(top)).push({ path: p, get: async () => f }); }
-    for (const [name, items] of groups) { const r = addRoot(name, 'files'); await scan(r, (async function* () { yield* items; })(), onP); }
+    for (const [name, items] of groups) { const r = addRoot(name, 'files'); await scan(r, (async function* () { yield* items; })(), onP, files.every(f => !f.webkitRelativePath)); }
   }
   async function fromDrop(dt, onP) {
+    // DataTransferItem 只在 drop 事件當下有效：entry、file、handle 都要先同步拿出來，await 之後就讀不到了
     const items = [...dt.items].filter(i => i.kind === 'file');
+    const entries = items.map(i => i.webkitGetAsEntry?.() || null), files = items.map(i => i.getAsFile());
     const handles = await Promise.all(items.map(i => i.getAsFileSystemHandle?.().catch(() => null) ?? null));
-    const entries = items.map(i => i.webkitGetAsEntry?.());
+    const loose = [];
     for (let i = 0; i < items.length; i++) {
       const h = handles[i];
       if (h && h.kind === 'directory') { await fromHandle(h, onP); continue; }
       const e = entries[i];
       if (e?.isDirectory) { const r = addRoot(e.name, 'files'); await scan(r, walkEntry(e, ''), onP); continue; }
-      const f = items[i].getAsFile(); if (f) await fromFiles([f], onP);
+      if (files[i]) loose.push(files[i]);
     }
+    if (loose.length) await fromFiles(loose, onP); // 一次加完，不要一個檔案掃一次
   }
   async function removeRoot(id) {
     L.roots = L.roots.filter(r => r.id !== id);
